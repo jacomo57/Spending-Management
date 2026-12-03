@@ -346,3 +346,8 @@ The user confirmed on 2026-11-16 that the live site signs in and saves under the
 - Checked: browser pane on the emulator (saved, reload keeps it, no console errors); live site loads version c0dd7df27d with no errors.
 - Not checked: the move on the real account (needs the user signed in); real phone + PC together.
 - Decisions for the next parts (items 2 to 7 of the user's list) are in the handoff.
+
+## 2026-12-03: report page, recently added sort, auto sort
+- Changed: Report is a card with the same Back bar; buttons stay together. Sort has Recently added (row field at). Auto sort: bigger word list, whole-word match for short words, first-word learning, Wikidata lookup for unknown English brand names (CSP allows www.wikidata.org; answers cached on the device). BASE category order is now a fixed list.
+- Checked: 70 tests failures 0 (new: sort, auto sort with a mocked Wikidata); real Wikidata answers tested for ikea, zalando, bolt, esselunga, penny, wolt, flixbus, trenitalia; Report on computer and phone in the browser pane. Code review: 1 bug fixed (learned words were not used until reload), 2 notes.
+- Not checked: a real phone; Hebrew brand lookup (not built); payee names of people are also searched.

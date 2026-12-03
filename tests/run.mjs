@@ -76,6 +76,7 @@ async function open(q = "") {
   ctxs.push(c);
   const p = await c.newPage();
   watch(p); menuClicks(p);
+  await p.route("https://www.wikidata.org/**", r => r.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ search: [] }) }));
   await p.goto(URL + q);
   return p;
 }
@@ -1040,6 +1041,38 @@ async function local() {
     await p.evaluate(() => renameCat(S.cats.indexOf("Health"), "Wellness")); eq(await parts(), "Wellness", "renamed");
     await p.evaluate(() => delCat(S.cats.indexOf("Wellness"))); eq(await parts(), "Other", "deleted");
     await p.evaluate(() => document.getElementById("undo").click()); eq(await parts(), "Wellness", "undo");
+  });
+  await test("Recently added sort: by when a row was entered, not its date; older rows use their id, then their date", async () => {
+    const p = await open("?local=1");
+    await p.evaluate(m => {
+      const n = Date.now();
+      S.tx = [{ id: "a1", at: n - 3000, date: m + "01", desc: "Entered second", amt: 1, card: "Visa", cat: "Other" }, { id: "b1", at: n - 1000, date: m + "02", desc: "Entered last", amt: 1, card: "Visa", cat: "Other" },
+        { id: "c1", at: n - 5000, date: m + "28", desc: "Entered first, latest date", amt: 1, card: "Visa", cat: "Other" }, { id: "rec-x", date: "2026-01-05", desc: "Old row without a time", amt: 1, card: "Visa", cat: "Other" }];
+      showAll = true; save(); render();
+    }, today.slice(0, 8));
+    await p.selectOption("#month", "all"); await p.selectOption("#sortf", "at");
+    eq(await p.evaluate(() => [...document.querySelectorAll('#rows [data-f="desc"]')].map(e => e.value).join("|")), "Entered last|Entered second|Entered first, latest date|Old row without a time", "newest first");
+    eq(await p.evaluate(() => S.sd), "desc", "starts newest first");
+    await p.click("#sortd");
+    eq(await p.evaluate(() => [...document.querySelectorAll('#rows [data-f="desc"]')].map(e => e.value)[0]), "Old row without a time", "reversed: the row with no time sorts as its date, which is the oldest");
+    eq(await p.evaluate(() => [ins({ id: uid() }) > 1.5e12, ins({ id: "abc" , date: "2026-01-02" }) == Date.parse("2026-01-02")].join()), "true,true", "id time, then date");
+    await p.evaluate(() => { S.sk = "date"; S.sd = "desc"; addPurchase(); }); const t = await p.evaluate(() => S.tx[S.tx.length - 1]); eq(t.at > 1.5e12, true, "a new row records when it was added");
+  });
+  await test("auto sort: whole words for short ones, dishes and chains, Hebrew, learning by first word, Wikidata answers kept and used", async () => {
+    const p = await open("?local=1");
+    const g = ds => p.evaluate(ds => ds.map(d => guess(d)).join(), ds);
+    eq(await g(["קפה גן", "Cappuccino"]), "Eating out,Eating out", "Hebrew and Italian drinks");
+    eq(await g(["Pasta Carbonara", "Pizzeria da Mario", "Esselunga", "Trenitalia", "Primark", "קרפור סיטי", "Bolt", "Business class", "Operator"]), "Eating out,Eating out,Groceries,Transport,Shopping,Groceries,Transport,Other,Other", "words and whole-word rule");
+    eq(await p.evaluate(() => { S.rules = bare(); guess("Zorbo Roma"); learn("zorbo milano", "Health"); save(); return [guess("Zorbo Roma"), guess("Milano Zorbo"), guess("Milano")].join() }), "Health,Other,Other", "first word only");
+    eq(await p.evaluate(() => { S.rules = bare({ "zorbo milano": "Health", "zorbo roma": "Shopping" }); RT = null; return guess("Zorbo Torino") }), "Other", "a tie gives nothing");
+    let asked = 0;
+    await p.route("https://www.wikidata.org/**", r => { asked++; r.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ search: [{ label: "Zimbolo", description: "Italian supermarket chain" }, { label: "Qwerty", description: "family name" }] }) }) });
+    await p.evaluate(m => { S.rules = bare(); RT = null; S.tx = [{ id: "z1", date: m + "01", desc: "Zimbolo 123", amt: 5, card: "Visa", cat: "Other" }, { id: "z2", date: m + "02", desc: "Qwerty", amt: 5, card: "Visa", cat: "Other" }, { id: "z3", date: m + "03", desc: "ZIMBOLO", amt: 5, card: "Visa", cat: "Other" }]; save(); render() }, today.slice(0, 8));
+    await p.evaluate(() => wdRun());
+    eq(await p.evaluate(() => S.tx.map(t => t.cat).join()), "Groceries,Other,Groceries", "found, not found, same merchant");
+    const before = asked; await p.evaluate(() => wdRun()); eq(asked, before, "nothing asked twice");
+    eq(await p.evaluate(() => guess("Zimbolo")), "Groceries", "later purchases use the kept answer without asking");
+    eq(await p.evaluate(() => { S.rules["qwerty"] = "Other"; S.tx[1].cat = "Other"; return Object.keys(WD).sort().join() }), "qwerty,zimbolo", "asked once per merchant");
   });
   await test("one number rule (phone amount with a comma), impossible or month-first dates, the default card, at most 100 rows drawn", async () => {
     const p = await open("?local=1");

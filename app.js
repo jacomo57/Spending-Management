@@ -19,6 +19,13 @@ const CATS=[
 ["Health",["בית מרקחת","פארם","שיניים","אופטיקה","וטרינר","פיזיותרפיה","מרפאה","pharm","סופר פארם","super-pharm","pharmacy","מכבי","maccabi","clalit","כללית","meuhedet","מאוחדת","dental","רופא","doctor","clinic","קליניקה","cvs","walgreens","optic","שיער","תספורת","מספרה","ספר ","מספרת","קוסמטיק","קוסמטיקאית","מניקור","פדיקור","ציפורניים","לק ג'ל","עיסוי","מסג'","הסרת שיער","לייזר","כירופרקט","דיקור","נטורופת","פסיכולוג","טיפול","בדיקות","מעבדה","אורתודונט","רנטגן","סופרפארם","בי.די.אי","hair ","haircut","barber","salon","beauty","nails","manicure","pedicure","spa ","massage","physio","chiropract","therapy","therapist","psycholog","dentist","orthodont","eye ","skincare","cosmetic"]],
 ["Shopping",["פרח","מקס סטוק","flower","florist","מתנה","gift","בגדי","נעלי","הנעלה","אופנה","ספרים","סטימצקי","ריהוט","צעצועי","amazon","aliexpress","ebay","zara","h&m","castro","קסטרו","fox","פוקס","renuar","shein","next","terminal x","ksp","ivory","איבורי","bug","nike","adidas","mango","golf","target","walmart","etsy","apple store","best buy"]],
 ["Fun & travel",["קולנוע","חדר כושר","כושר","ספא","סטודיו","cinema","סינמה","cinema city","yes planet","netflix","spotify","hotel","מלון","booking","airbnb","el al","אל על","israir","arkia","flight","ryanair","wizz","easyjet","ticket","eventim","leaan","museum","theater","תיאטרון","gym","הולמס","holmes","concert","steam","playstation","xbox"]],
+// More words, added 2026-12 (dishes and drinks, travel, European chains, Hebrew spellings). Short plain words (up to 4 letters) match whole words only.
+ ["Groceries",["קרפור","קארפור","סופר יודה","חצי חינם","שוק","bakery goods","esselunga","conad","eurospin","despar","interspar","bennet","famila","tigros","penny","edeka","rewe","kaufland","netto","mercadona","eroski","auchan","intermarche","leclerc","monoprix","franprix","albert heijn","jumbo","billa","hofer","migros","sainsbury","asda","morrisons","waitrose","co-op","coop","spar","pam","alimentari","supermercato","salumeria","macelleria","panificio","fruttivendolo","verdure","frutta","milk","bread","eggs","vegetables","fruit","rice","flour","sugar","yogurt","חלב","לחם","ביצים","גבינה","עוף","בשר","דגים","אורז","קמח","סוכר","יוגורט","ירקות","פירות"]],
+ ["Transport",["trenitalia","italo","bolt","free now","freenow","omio","flixbus","blablacar","sncf","deutsche bahn","renfe","ouigo","eurostar","tfl","oyster","atm milano","atac","bvg","ratp","navigo","hertz","avis","sixt","europcar","zipcar","car rental","rent a car","rent-a-car","benzina","esso","total energies","agip","eni ","q8","tamoil","autostrada","telepass","biglietto","metropolitana","tram","vaporetto","ferry","traghetto","רכבת ישראל","אגד","מטרופולין"]],
+ ["Eating out",["pasta","carbonara","spaghetti","lasagna","risotto","gnocchi","pizzeria","trattoria","ristorante","osteria","enoteca","gelato","gelateria","tiramisu","espresso","cappuccino","latte","sandwich","panino","panini","kebab","ramen","noodle","taco","burrito","steak","grill","bbq","brunch","lunch","dinner","breakfast","tavern","taverna","brasserie","patisserie","pasticceria","boulangerie","croissant","bagel","donut","ice cream","smoothie","wine bar","beer","wine","cocktail","drinks","tapas","paella","dim sum","thai","indian","chinese","burger king","kfc","domino","pizza hut","papa john","five guys","nando","wagamama","dunkin","costa coffee","pret","vapiano","sbarro","autogrill","just eat","glovo","bar ","caffe","caffè","bistrot","פסטה","סנדוויץ","שניצל","המבורגר","קבב","בירה","אספרסו","קפוצ'ינו","קפוצינו","בראנץ","קרואסון","עוגה","קינוח","ארוחת","אוכל","טאבון","נודלס","טאקו","סטייק","גריל"]],
+ ["Shopping",["primark","decathlon","uniqlo","bershka","pull&bear","stradivarius","massimo dutti","mediamarkt","media markt","saturn","fnac","el corte","rinascente","coin","oviesse","leroy merlin","bricocenter","flying tiger","tiger","sephora","douglas","kiko","lush","pandora","swarovski","zalando","asos","temu","aliexpress","tkmaxx","tk maxx","boutique","souvenir","souvenirs","outlet","abbigliamento","scarpe","negozio","cartoleria","libreria","tabaccheria","mall","קניון","בוטיק","חנות"]],
+ ["Health",["farmacia","pharmacie","apotheke","boots","rossmann","ospedale","hospital","dentista","medico","בית חולים","רופא","תרופות"]],
+ ["Fun & travel",["museo","colosseo","uffizi","tickets","tour","excursion","airport","aeroporto","duty free","dutyfree","hostel","b&b","bnb","resort","pensione","albergo","tripadvisor","getyourguide","viator","klook","musement","tiqets","teatro","stadio","stadium","zoo","parco","beach","lido","ski","cruise","נמל תעופה","דיוטי פרי","מלון","אטרקציה","סיור","מוזיאון"]],
 ["Subscriptions",["subscription","apple.com/bill","icloud","google one","google *","youtube","disney","hbo","prime video","chatgpt","openai","anthropic","claude","dropbox","adobe","notion","microsoft","patreon","audible","membership"]],
 ];
 // Icons of the starting categories (by name; a category you add or rename has none). ic(c) -> "🛒 " or "".
@@ -28,8 +35,11 @@ const ic=c=>{const m=S.icon&&S.icon[c],e=m!=null?m:ICON[c];return e?e+" ":""};
 const PICK="🛒 🍽️ ☕ 🍔 🚌 🚗 ⛽ 🏠 💡 📱 🛡️ 🛍️ 👕 🎁 💊 🏥 🐾 🎭 🎬 ✈️ 🏖️ 🔁 🎓 📚 💪 💇 👶 🔧 💰 📦".split(" ");
 let icOpen=null;
 // The default categories of a new account, in the order they are offered.
-const BASE=[...new Set(CATS.map(c=>c[0]).reverse())].reverse();
+const BASE=["Groceries","Eating out","Transport","Rent & payments","Insurance","Health","Shopping","Fun & travel","Subscriptions"];
 let ORDER=[];
+// One regex per category: words of up to 4 letters match whole words only ("bus" is not "business"), longer ones match anywhere ("pizz" is in "pizzeria").
+const rxEsc=w=>w.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"),CATRX=CATS.map(([c,ws])=>{const sh=ws.filter(w=>/^[a-z]{1,4}$/.test(w)).map(rxEsc),lo=ws.filter(w=>!/^[a-z]{1,4}$/.test(w)).map(rxEsc);
+ return[c,new RegExp([sh.length?"(?:^|[^a-z])(?:"+sh.join("|")+")(?![a-z])":"",lo.join("|")].filter(Boolean).join("|"))]});
 const COL=Object.create(null);
 // Maps keyed by a name that the user or a statement supplies (merchant, card, category) have no prototype, so a name like
 // "constructor" or "__proto__" is an ordinary key. Saved data is JSON, which gives plain objects back: fixMaps() rebuilds the
@@ -50,7 +60,7 @@ const EMU=LOCALHOST&&!LOCALONLY;
 const FBC=EMU?{apiKey:"demo-key",authDomain:"demo-spend.firebaseapp.com",projectId:"demo-spend"}:LOCALONLY?null:FB_REAL;
 const C={on:!!FBC,un:{},ready:false,user:null,syn:{prefs:bare(),months:bare()},pend:0,err:"",unsub:[],mode:null};
 if(!C.on)try{const r=localStorage.getItem("spend-v1");if(r)S=Object.assign(S,own(JSON.parse(r)))}catch(e){}
-function save(){if(C.on)return cloudSave();try{localStorage.setItem("spend-v1",JSON.stringify(S))}catch(e){}}
+function save(){RT=null;clearTimeout(wdT);wdT=setTimeout(wdRun,1500);if(C.on)return cloudSave();try{localStorage.setItem("spend-v1",JSON.stringify(S))}catch(e){}}
 // Card rules: S.cards[name] = percent of that card's purchases that counts (100 full, 50 half, 0 not counted).
 const pct=c=>S.cards[c]==null?100:S.cards[c];
 // Card names ignore upper and lower case: a card typed as "max" is the card "MAX" you already have (the one with a rule, else the first).
@@ -103,15 +113,56 @@ const $=id=>document.getElementById(id);
 const p2=n=>String(n).padStart(2,"0"),dstr=d=>d.getFullYear()+"-"+p2(d.getMonth()+1)+"-"+p2(d.getDate()),ymd=()=>dstr(new Date());
 // A new id for a purchase or recurring item: the time plus random letters and digits (ids must match /^[\w:.-]+$/).
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,10);
+// When a row was added (t.at, milliseconds) for the "Recently added" sort. Older rows have none: their id starts with the time they were made
+// (uid() above), and rows with no such id (a statement row merged long ago, a recurring row) fall back to their date.
+const ins=t=>{if(t.at>0)return t.at;const n=/^[0-9a-z]{9,16}$/.test(t.id)?parseInt(t.id.slice(0,8),36):0;return n>1.5e12&&n<4e12?n:Date.parse(t.date)||0};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const key=d=>d.toLowerCase().replace(/[\d*#\/\\.\-_]+/g," ").replace(/\s+/g," ").trim().slice(0,24);
 const cur=b=>S.alias[b]||b;
 function tgt(c){let a=cur(c);if(!S.cats.includes(a)&&S.cats.includes(c))a=c;return S.cats.includes(a)?a:"Other"}
 // The issuer's own category column (Max has one). Used only when the merchant itself is not recognized.
 const HINT=[["מזון","Groceries"],["מסעד","Eating out"],["תחבורה","Transport"],["דלק","Transport"],["רפואה","Health"],["ביטוח","Insurance"],["פנאי","Fun & travel"],["טיסות","Fun & travel"],["תיירות","Fun & travel"],["אופנה","Shopping"],["טיפוח","Shopping"],["מחשבים","Shopping"],["ספרים","Shopping"],["עיצוב הבית","Shopping"],["עירייה","Rent & payments"],["תקשורת","Rent & payments"],["העברת","Rent & payments"]];
+// A merchant that is not in the lists but starts with the same word (4+ letters, 3+ in Hebrew) as merchants you have already sorted gets their
+// category: correcting "Carrefour Milano" once also sorts "Carrefour Roma". The category used most wins; a tie gives nothing. Only the first
+// word counts, so a city or a street later in the name ("Milano") never teaches anything.
+const STOP=new Set(["shop","store","market","ltd","limited","inc","the","and","with","from","tel","aviv","israel","center","centre","חנות","תל","אביב","ישראל","בעמ"]);
+const first=s=>{const w=(s.toLowerCase().match(/\p{L}+/u)||[""])[0];return w.length>=(/[a-z]/.test(w)?4:3)&&!STOP.has(w)?w:""};
+let RT=null;
+function ruleIdx(){if(RT&&RT.o===S.rules)return RT.m;const m=bare();for(const k in S.rules){const c=S.rules[k],w=first(k);if(c=="Other"||!w)continue;const o=m[w]=m[w]||bare();o[c]=(o[c]||0)+1}RT={o:S.rules,m};return m}
+function similar(d){const o=ruleIdx()[first(d)];if(!o)return"";
+ const e=Object.entries(o).sort((a,b)=>b[1]-a[1]);return e.length&&(e.length==1||e[0][1]>e[1][1])&&S.cats.includes(e[0][0])?e[0][0]:""}
 function guess(d,hint){const k=key(d);if(S.rules[k])return S.rules[k];const l=d.toLowerCase();
- for(const[c,ws]of CATS)if(ws.some(w=>l.includes(w)))return tgt(c);
- const h=hint&&HINT.find(x=>hint.includes(x[0]));return h?tgt(h[1]):"Other"}
+ for(const[c,rx]of CATRX)if(rx.test(l))return tgt(c);
+ const sm=similar(d);if(sm)return sm;
+ const h=hint&&HINT.find(x=>hint.includes(x[0]));if(h)return tgt(h[1]);
+ const w=WD[k];return w&&w[0]?tgt(w[0]):"Other"}
+// Unknown English merchant names are looked up on Wikidata (free, no key; only the merchant name is sent): its one-line description of the
+// brand ("Italian supermarket chain") gives the category. Answers are kept on this device ("spend-wd", not synced): found ones for good,
+// "nothing found" for 14 days. A row is changed only while it is still "Other" and you have not chosen a category for that merchant.
+let WD={};try{WD=JSON.parse(localStorage.getItem("spend-wd"))||{}}catch(e){}
+const WDX=[["Groceries",/supermarket|grocery|hypermarket|convenience store/],["Transport",/taxi|ride.?hailing|ride.?sharing|mobility|transportation|public transport|railway|rail operator|train operator|bus company|car rental|car sharing|parking|fuel|petrol|gas station|oil and gas|oil company|toll/],
+ ["Eating out",/restaurant|fast.?food|coffeehouse|coffee shop|caf[eé]|pizzeria|bakery|\bpub\b|\bbar\b|food delivery|ice cream|sandwich|burger|diner|eatery|catering/],
+ ["Insurance",/insurance|assurance/],["Health",/pharmac|drugstore|drug store|hospital|clinic|dental|health ?care|optical|cosmetics retail|beauty/],
+ ["Fun & travel",/airline|hotel|resort|museum|theme park|amusement|cinema|film exhibition|tourist|travel|casino|theatre|theater|concert|ticket|zoo|aquarium|hostel|cruise|ferry|tour operator/],
+ ["Subscriptions",/streaming|subscription|software|saas|cloud storage|social network|music service|video on demand/],
+ ["Shopping",/clothing|apparel|fashion|retail|department store|e-?commerce|online marketplace|furniture|electronics|footwear|shoe|sporting goods|sportswear|home improvement|hardware|toy|bookstore|jewel|cosmetics|perfume/]];
+const wdCat=t=>{t=String(t||"").toLowerCase();const x=WDX.find(([,rx])=>rx.test(t));return x?x[0]:""};
+const wdNorm=s=>String(s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ").trim();
+// The category for merchant name k: a category, "" (nothing found), or null (no connection: ask again later).
+async function wdAsk(k){const names=[k],w=k.split(" ")[0];if(w!=k&&w.length>=4)names.push(w);
+ for(const n of names){let j;try{const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),6000),r=await fetch("https://www.wikidata.org/w/api.php?action=wbsearchentities&type=item&language=en&uselang=en&limit=6&format=json&origin=*&search="+encodeURIComponent(n),{signal:ac.signal});clearTimeout(tm);j=await r.json()}catch(e){return null}
+  for(const x of j&&j.search||[])if(wdNorm(x.label)==wdNorm(n)){const c=wdCat(x.description);if(c)return c}}
+ return""}
+let wdBusy=false,wdAgain=false,wdT=0;
+async function wdRun(){if(!navigator.onLine||!S.tx)return;if(wdBusy){wdAgain=true;return}wdBusy=true;
+ try{const todo=[],seen=new Set(),now=Date.now();
+  S.tx.forEach(t=>{if(t.inc||t.cat!="Other"||!t.desc)return;const k=key(t.desc);if(seen.has(k)||!/[a-z]{3}/.test(k)||S.rules[k])return;const e=WD[k];if(e&&(e[0]||now-e[1]<14*864e5))return;seen.add(k);todo.push(k)});
+  for(const k of todo.slice(0,30)){const c=await wdAsk(k);if(c!==null)WD[k]=[c,Date.now()]}
+  if(Object.keys(WD).length>2000)for(const k in WD)if(!WD[k][0])delete WD[k];
+  try{localStorage.setItem("spend-wd",JSON.stringify(WD))}catch(e){}
+  let ch=0;S.tx.forEach(t=>{if(t.inc||t.cat!="Other"||!t.desc)return;const k=key(t.desc),e=WD[k];if(e&&e[0]&&!S.rules[k]){const c=tgt(e[0]);if(c!="Other"){t.cat=c;ch++}}});
+  if(ch){save();later(render)}}
+ finally{wdBusy=false;if(wdAgain){wdAgain=false;wdT=setTimeout(wdRun,1500)}}}
 function splitLine(l,d){const o=[];let c="",q=false;for(let i=0;i<l.length;i++){const ch=l[i];
  if(ch=='"'){if(q&&l[i+1]=='"'){c+='"';i++}else q=!q}else if(ch==d&&!q){o.push(c);c=""}else c+=ch}o.push(c);return o.map(s=>s.trim())}
 function num(s){if(s==null)return NaN;s=String(s);const neg=/^\(.*\)$/.test(s.trim())||/[-−]/.test(s);
@@ -193,7 +244,7 @@ function add(list,card,ccy){const id=rid,have=bare(),alt=bare(),pend=S.tx.filter
    ok=pend.filter(t=>String(t.id).startsWith("rec-")?t.card==card&&(same(t)||t.desc==x.desc)&&far(t.date,x.date)<=7:same(t)&&far(t.date,x.date)<=2).sort((a,b)=>(b.card==card)-(a.card==card)||(x.pay?((b.via=="w")==mob)-((a.via=="w")==mob):0)||far(a.date,x.date)-far(b.date,x.date)),t=ok[0];
    if(t){pend.splice(pend.indexOf(t),1);if(t.desc&&t.desc!=x.desc&&!t.note)t.note=t.desc.slice(0,500);if(t.cat=="Other")t.cat=guess(x.desc,x.hint);
     t.date=x.date;t.desc=x.desc;t.amt=x.amt;t.card=card;delete t.auto;if(x.fx)t.fx={c:x.fx.c,a:x.fx.a,r:x.amt/x.fx.a,m:1};else if(t.fx&&t.fx.a){t.fx.r=x.amt/t.fx.a;t.fx.m=1}nm++;return}}
-  const t={id:uid(),date:x.date,desc:x.desc,amt:x.amt,card,cat:x.inc?"":guess(x.desc,x.hint)};
+  const t={id:uid(),at:Date.now(),date:x.date,desc:x.desc,amt:x.amt,card,cat:x.inc?"":guess(x.desc,x.hint)};
   if(x.inc){t.inc=1;ni++}else{n++;if(x.fx)t.fx={c:x.fx.c,a:x.fx.a,r:x.amt/x.fx.a,m:1};else if(ccy&&ccy!=homeC()){t.fx={c:ccy,a:x.amt,r:0};t.src=id(x);t.amt=0}}S.tx.push(t)});
  save();return[n,ni,nm]}
 // Phone inbox (cloud.js listens; docs/backend.md): an item is short texts sent by a phone automation: amt, desc, card, date, or the
@@ -230,7 +281,7 @@ function inboxRow(id,d){if(typeof d.say=="string"&&d.say&&!d.amt&&!d.desc){const
   sm=d.say?[...new Set([...cards,...cardNames()])].filter(c=>c!="Recurring").map(c=>[c,c.toLowerCase().split(/[^a-z]+/).find(w=>w.length>=3&&new RegExp("\\b"+w+"\\b","i").test(d.say))]).find(x=>x[1]):null,
   want=sm?sm[0]:s("card"),iw=(all.match(/\bwith\s+([a-z]{3,})/i)||[])[1],l4=(want.match(/(\d{4})\s*$/)||all.match(/[•*·.x]{2,}\s*(\d{4})/i)||[])[1],
   card=cards.find(c=>want&&c.toLowerCase()==want.toLowerCase())||(l4&&byDigits(cards,l4))||(want&&!/^\D*\d{4}$/.test(want)?want:"")||(iw&&cards.find(c=>c.toLowerCase().includes(iw.toLowerCase())))||defCard(),
-  pt=phoneTime(d.time),t={id,date:/^20\d{2}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(date)?date:ymd(),...(pt?{time:p2(pt[0])+":"+p2(pt[1])}:{}),desc,amt,card:canon(card),cat:desc?guess(desc):"Other",auto:1};
+  pt=phoneTime(d.time),t={id,at:Date.now(),date:/^20\d{2}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(date)?date:ymd(),...(pt?{time:p2(pt[0])+":"+p2(pt[1])}:{}),desc,amt,card:canon(card),cat:desc?guess(desc):"Other",auto:1};
  // From a payment notification (Wallet / Apple Pay): the statement import prefers it for a row paid by phone.
  if(!d.say&&(s("title")||s("text")))t.via="w";
  // The card's words leave the place: "Coffee with Max card" becomes "Coffee".
@@ -340,7 +391,7 @@ function slipShow(s){slipP=s;$("slip").hidden=!s;if(!s)return;
 function slipAdd(){const s=slipP,d=$("slipdate").value;if(!s)return;if(!d){$("msg").textContent="Pick the date the money arrived.";return}const desc="Salary"+(s.month?" "+s.month:"");
  slipShow(null);$("paste").value="";
  if(S.tx.some(t=>t.inc&&t.desc==desc&&t.amt==s.net&&(s.month||t.date==d))){$("msg").textContent="That payslip is already added.";return}
- S.tx.push({id:uid(),date:d,desc,amt:s.net,inc:1,card:"",cat:""});save();
+ S.tx.push({id:uid(),at:Date.now(),date:d,desc,amt:s.net,inc:1,card:"",cat:""});save();
  $("msg").textContent="Added "+desc+" as income.";render()}
 // readN: when another file is picked while one is still being read, only the newest one's result is shown.
 let readN=0;
@@ -366,6 +417,7 @@ function clean(o){const id=x=>String(x||"").replace(/[^\w:.-]/g,"")||uid();
  o.tx.forEach(t=>{t.id=id(t.id);t.desc=String(t.desc||"");if(t.src!=null)t.src=String(t.src);if(t.note!=null)t.note=String(t.note).slice(0,500);
   if(t.inc){t.inc=1;t.amt=Math.abs(t.amt);t.card=String(t.card||"");t.cat=String(t.cat||"")}else{delete t.inc;t.card=String(t.card||"My card");t.cat=String(t.cat||"Other")}
   if(typeof t.time!="string"||!/^([01]\d|2[0-3]):[0-5]\d$/.test(t.time))delete t.time;
+  if(!(t.at>0&&isFinite(t.at)))delete t.at;
   if(t.auto&&!t.inc)t.auto=1;else delete t.auto;if(t.via!="w")delete t.via;
   if(t.fx&&typeof t.fx=="object"&&CCY[t.fx.c]&&isFinite(t.fx.a)&&isFinite(t.fx.r)&&t.fx.r>=0)t.fx=Object.assign({c:t.fx.c,a:+t.fx.a,r:+t.fx.r},t.fx.m?{m:1}:{});else delete t.fx;
   if(Array.isArray(t.split))t.split=t.split.filter(p=>p&&typeof p.amt=="number"&&isFinite(p.amt)).map(p=>({cat:String(p.cat||"Other"),amt:p.amt}));fitSplit(t)});
@@ -519,7 +571,7 @@ window.addEventListener("popstate",()=>{if(navSkip){navSkip=false;navSync();retu
  if(panel||rp){panel=null;rp=false;render();window.scrollTo(0,0)}});
 function sheetSave(){const a=parseFloat(String($("shamt").value).replace(",","."));if(!(a>0)){$("shmsg").textContent="Enter an amount.";$("shamt").focus();return}
  const d=/^\d{4}-\d{2}-\d{2}$/.test($("shdate").value)?$("shdate").value:ymd(),tm=/^\d{2}:\d{2}$/.test($("shtime").value)?{time:$("shtime").value}:{},desc=$("shdesc").value.trim().slice(0,1e4),id=uid(),inc=shKind=="inc",bc=buyC(),hc=homeC();
- const x=inc?{id,date:d,...tm,desc,amt:a,inc:1,card:"",cat:""}:{id,date:d,...tm,desc,amt:a,card:$("shcard").value||"My card",cat:$("shcat").value||guess(desc)};
+ const x=inc?{id,at:Date.now(),date:d,...tm,desc,amt:a,inc:1,card:"",cat:""}:{id,at:Date.now(),date:d,...tm,desc,amt:a,card:$("shcard").value||"My card",cat:$("shcat").value||guess(desc)};
  if(bc!=hc){x.fx={c:bc,a,r:0};x.amt=0}
  S.tx.push(x);newTid=id;pushUndo("Added “"+(desc||(inc?"income":"expense")).slice(0,28)+"”",()=>{S.tx=S.tx.filter(t=>t.id!=id)});
  pendingMonth=pk(d);q="";$("q").value="";if(cat&&(inc||x.cat!=cat))cat=null;
@@ -543,10 +595,10 @@ const hm=()=>new Date().toTimeString().slice(0,5);
 let pendingMonth=null,focusTid=null,focusSp=null,newTid=null,lastM="";
 function addPurchase(inc){const id=uid(),d=ymd();
  dropEmpty();q="";$("q").value="";
- if(inc){S.tx.push({id,date:d,time:hm(),desc:"",amt:0,inc:1,card:"",cat:""});cardF="all";cat=null}
- else{const x={id,date:d,time:hm(),desc:"",amt:0,card:cardF!="all"?cardF:defCard(),cat:cat||"Other"};S.tx.push(x);
+ if(inc){S.tx.push({id,at:Date.now(),date:d,time:hm(),desc:"",amt:0,inc:1,card:"",cat:""});cardF="all";cat=null}
+ else{const x={id,at:Date.now(),date:d,time:hm(),desc:"",amt:0,card:cardF!="all"?cardF:defCard(),cat:cat||"Other"};S.tx.push(x);
   if(buyC()!=homeC()){x.fx={c:buyC(),a:0,r:0};getRate(buyC(),homeC(),d).then(r=>{if(x.fx&&!x.fx.r){x.fx.r=r;if(S.tx.includes(x)){save();render()}}})}}
- pendingMonth=pk(d);focusTid=newTid=id;if((S.sk||"date")!="date"||S.sd=="asc")showAll=true;save();render()}
+ pendingMonth=pk(d);focusTid=newTid=id;if(!["date","at"].includes(S.sk||"date")||S.sd=="asc")showAll=true;save();render()}
 function render(){$("sample").hidden=S.tx.length>0;
  // The data lives only in the account (no restore to an earlier day), so the Account panel says how old the last download is.
  {const d=S.bak?Math.max(0,Math.round((new Date(ymd())-new Date(S.bak))/864e5)):-1;$("bak").textContent=d<0?"No backup downloaded yet. Download one every month.":"Last backup: "+(d?d+" day"+(d==1?"":"s")+" ago":"today")+(d>31?". Time for a new one.":".");$("bak").classList.toggle("warn",d<0||d>31)}
@@ -631,7 +683,7 @@ function render(){$("sample").hidden=S.tx.length>0;
  $("catmsg").textContent=catMsg;
  document.querySelectorAll("[data-cs]").forEach(b=>b.classList.toggle("on",b.dataset.cs==(S.catSort=="manual"?"manual":"size")));
  $("chip").innerHTML=cat?`<button id="clearcat">${ic(cat)}${esc(cat)} ✕</button>`:"";
- const sk=S.sk||"date",sd=S.sd=="asc"?1:-1,val=t=>sk=="amt"?(t.inc?t.amt:v(t)):sk=="date"?t.date+(t.time||""):String(t[sk]||"").toLowerCase();
+ const sk=S.sk||"date",sd=S.sd=="asc"?1:-1,val=t=>sk=="amt"?(t.inc?t.amt:v(t)):sk=="at"?ins(t):sk=="date"?t.date+(t.time||""):String(t[sk]||"").toLowerCase();
  const qw=q.toLowerCase().split(/\s+/).filter(Boolean),hit=t=>{const s=[t.desc,t.note,catLabel(t),t.card,t.amt].join("\n").toLowerCase(),tg=tags(t);return qw.every(w=>w[0]=="#"&&w.length>1?tg.includes(w.slice(1)):s.includes(w))};
  const found=base.filter(t=>(!cat||has(t,cat))&&hit(t));FOUND=found;
  {const ts=tagSums(base),el=$("tags");el.hidden=!ts.length;el.innerHTML=ts.map(([g,s])=>`<button data-tag="${esc(g)}"${q.trim().toLowerCase()=="#"+g?' class="on"':""}>#${esc(g)} <span class="sub">${fmt(s)}</span></button>`).join("")}
@@ -685,7 +737,7 @@ function report(){
   mer=Object.create(null);sp.forEach(t=>{const k=key(t.desc)||t.desc;(mer[k]=mer[k]||{n:t.desc,s:0,c:0});mer[k].s+=v(t);mer[k].c++});
  const top=Object.values(mer).filter(x=>x.s>0).sort((x,y)=>y.s-x.s).slice(0,10),big=sp.filter(t=>v(t)>0).sort((x,y)=>v(y)-v(x)).slice(0,5),inc=live.filter(t=>t.inc),
   rec=S.recur.filter(r=>!r.inc),lst=(rpS?rows:live).slice().sort((x,y)=>x.date.localeCompare(y.date));
- el.innerHTML=`<div class="rctl">${repType()}<label>Report for <select data-rm aria-label="Report period">${opts}</select></label><label><input type="checkbox" data-rl${rpL?" checked":""}> Full list</label><label><input type="checkbox" data-rs${rpS?" checked":""}> Show ignored in list</label><button class="pri" data-rpr>Print / Save as PDF</button><button data-rx>Export to Excel</button></div>
+ el.innerHTML=`<div class="rctl">${repType()}<label>Report for <select data-rm aria-label="Report period">${opts}</select></label><label><input type="checkbox" data-rl${rpL?" checked":""}> Full list</label><label><input type="checkbox" data-rs${rpS?" checked":""}> Show ignored in list</label><span class="rbt"><button class="pri" data-rpr>Print / Save as PDF</button><button data-rx>Export to Excel</button></span></div>
  <h2>Spending report: <span dir="auto">${esc(ttl)}</span></h2><div class="sub">${cardF=="all"?"All cards":"Card: "+esc(cardF)}</div>
  <div class="rbig"><div><b>${fmt(K.spent)}</b><span>spent${K.back?" · after "+fmt(K.back)+" paid back":""}</span></div><div><b>${fmt(K.inc)}</b><span>income</span></div><div><b class="${K.inc-K.spent<0?"neg":""}">${fmt(K.inc-K.spent)}</b><span>left over</span></div></div>
  ${bl||prev?`<div class="sub">${[bl,prev].filter(Boolean).join(" · ")}</div>`:""}
@@ -699,7 +751,7 @@ function report(){
  ${rpL?repList(lst):""}`;
  el.querySelector("[data-rm]").value=m}
 const repType=()=>`<label>Report <select data-rt aria-label="Report type"><option value="month"${rpT=="month"?" selected":""}>Monthly</option><option value="sel"${rpT=="sel"?" selected":""}>Selected expenses</option><option value="trend"${rpT=="trend"?" selected":""}>Trend</option></select></label>`,
- repBtns=`<button class="pri" data-rpr>Print / Save as PDF</button><button data-rx>Export to Excel</button>`;
+ repBtns=`<span class="rbt"><button class="pri" data-rpr>Print / Save as PDF</button><button data-rx>Export to Excel</button></span>`;
 function trendMonths(){return[...new Set(repRows("all").map(t=>pk(t.date)))].sort().reverse().slice(0,rpN).reverse()}
 function trendRows(){const ms=trendMonths();return repRows("all").filter(t=>ms.includes(pk(t.date)))}
 // Selected expenses (what the filters and search show) and Trend (last 6 or 12 months).
@@ -762,7 +814,7 @@ function recGen(){
  const today=ymd(),nowM=today.slice(0,7);
  S.recur.forEach(r=>{let m=r.start,g=0;
   while(m&&m<=nowM&&g++<120){const k=r.id+":"+m,dt=m+"-"+String(Math.min(r.day||1,28)).padStart(2,"0");
-   if(!S.recDone[k]&&dt<=today){S.recDone[k]=1;S.tx.push(r.inc?{id:"rec-"+k,date:dt,desc:r.desc,amt:Math.abs(r.amt),inc:1,card:"",cat:""}:{id:"rec-"+k,date:dt,desc:r.desc,amt:r.amt,card:r.card||"Recurring",cat:guess(r.desc),...(r.st?{auto:1}:{})})}
+   if(!S.recDone[k]&&dt<=today){S.recDone[k]=1;S.tx.push(r.inc?{id:"rec-"+k,at:Date.now(),date:dt,desc:r.desc,amt:Math.abs(r.amt),inc:1,card:"",cat:""}:{id:"rec-"+k,at:Date.now(),date:dt,desc:r.desc,amt:r.amt,card:r.card||"Recurring",cat:guess(r.desc),...(r.st?{auto:1}:{})})}
    const[y,mo]=m.split("-").map(Number);m=mo==12?(y+1)+"-01":y+"-"+String(mo+1).padStart(2,"0")}});
  save()}
 function addRec(){const d=$("rdesc").value.trim(),a=parseFloat($("ramt").value),inc=$("rkind").value=="inc";if(!d||!a)return;
@@ -922,7 +974,7 @@ document.addEventListener("change",e=>{const t=e.target;
  else if(t.dataset.ci){const c=CL[+t.dataset.ci],f=t.dataset.f;if(c==null)return;
   if(f=="name"){const nv=t.value.trim();later(()=>renameCard(c,nv))}
   else{S.cards[c]=t.value=="c"?25:Math.min(100,Math.max(0,parseFloat(t.value)||0));save();later(render)}}
- else if(t.id=="sortf"){S.sk=t.value;S.sd=(t.value=="amt"||t.value=="date")?"desc":"asc";save();render()}
+ else if(t.id=="sortf"){S.sk=t.value;S.sd=(t.value=="amt"||t.value=="date"||t.value=="at")?"desc":"asc";save();render()}
  else if(t.id=="icur")t.dataset.k=1;
  else if(t.id=="cur"&&CCY[t.value])changeHome(t.value);
  else if(t.id=="buy"&&CCY[t.value]){S.buy=t.value;save();render()}
@@ -1032,7 +1084,7 @@ function wDel(id){const l=wlog(),i=l.findIndex(y=>y.id==id);if(i<0)return;const 
 // Income row id is "work-"+session id, so two devices adding the same session make the same row.
 function wInc(ids){const calc2=workCalc(Date.now()),made=[];
  wlog().forEach(y=>{if(!y.e||(ids&&!ids.includes(y.id)))return;const id="work-"+y.id;if(y.inc&&S.tx.some(t=>t.id==y.inc))return;const r=calc2[y.id];if(!r||!(r.pay>0))return;
-  if(!S.tx.some(t=>t.id==id))S.tx.push({id,date:wdate(y.s),desc:"Work "+whm(r.ms),amt:r2(r.pay),inc:1,card:"",cat:""});y.inc=id;made.push(y.id)});
+  if(!S.tx.some(t=>t.id==id))S.tx.push({id,at:Date.now(),date:wdate(y.s),desc:"Work "+whm(r.ms),amt:r2(r.pay),inc:1,card:"",cat:""});y.inc=id;made.push(y.id)});
  if(!made.length)return;
  pushUndo("Added "+made.length+" work session"+(made.length>1?"s":"")+" to income",()=>{wlog().forEach(y=>{if(made.includes(y.id)){S.tx=S.tx.filter(t=>t.id!=y.inc);delete y.inc}})});save();render()}
 function wChange(t){wlog();

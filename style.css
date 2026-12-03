@@ -153,7 +153,10 @@ thead tr{flex-wrap:wrap;gap:4px}thead th{flex:none}thead th button{padding:3px 9
 body.rep #app>*:not(#report):not(#tabbar):not(#pghead):not(nav){display:none!important}
 /* On a page or the report the top bar keeps only the More menu, so More opens from everywhere. */
 body.rep #app>nav:not(#tabbar)>*:not(.menuw){display:none!important}
+/* The report is a page like the others: a card on the computer (a bare page on the phone), the same Back bar, its buttons together on one line. */
+body.rep #report{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px}
 #report .rctl{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:12px}
+#report .rbt{display:flex;gap:8px;margin-inline-start:auto}
 #report .rctl label{display:flex;gap:6px;align-items:center;font-size:14px}#report .rctl select{width:auto}
 #report h3{margin:18px 0 4px;font-size:15px}
 #report .rbig{display:flex;flex-wrap:wrap;gap:6px 28px;margin:10px 0}#report .rbig b{display:block;font-size:26px}#report .rbig span{color:var(--mute);font-size:13px}
@@ -167,7 +170,7 @@ body.rep #app>nav:not(#tabbar)>*:not(.menuw){display:none!important}
  @page{size:A4;margin:14mm}
  :root,:root:not([data-theme="light"]),:root[data-theme="dark"]{--bg:#fff;--ink:#000;--mute:#555;--card:#fff;--line:#ccc;color-scheme:light}
  body{background:#fff;color:#000}main>h1,.toast,#app>*:not(#report),.rctl{display:none!important}
- #report{display:block}#report table{font-size:11px}#report thead{display:table-header-group}#report h3{break-after:avoid}
+ #report{display:block;border:0!important;padding:0!important;background:none!important}#report table{font-size:11px}#report thead{display:table-header-group}#report h3{break-after:avoid}
 }
 
 /* Split parts under a category box, and the row of tag buttons above the list. */
@@ -276,7 +279,8 @@ html.themeswap,html.themeswap *{transition:background-color .35s,color .35s,bord
 .pghead{display:none}
 /* Every page (a panel on the phone, the report everywhere) closes the same way: "‹ Back" and its name, top left. */
 body.rep .pghead{display:flex;align-items:center;gap:10px;margin:6px 0 10px}
-.pghead button{border:0;background:none;color:var(--acc);font-weight:600;padding:6px 4px}
+.pghead button{font-weight:600}
+@media (max-width:640px){.pghead button{border:0;background:none;color:var(--acc);padding:6px 4px}body.rep #report{background:none;border:0;padding:4px 0}#report .rbt{flex:1 1 100%;margin:0}#report .rbt button{flex:1 1 0}}
 .pghead b{font-size:20px;font-weight:800}
 /* Add sheet: slides up from the bottom over a dimmed page. */
 #addsheet{position:fixed;inset:0;z-index:30}
