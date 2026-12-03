@@ -1,11 +1,15 @@
 // ---- Accounts + cloud sync ----
 // Layout in Firestore, per account: users/{uid} (profile, proves a valid invite code),
-// users/{uid}/data/settings (everything in S except purchases) and users/{uid}/months/{YYYY-MM} (that month's purchases).
-// Each document is {v:1,json:"..."}. C.syn holds what this device last wrote or applied, so save() only writes real changes.
+// users/{uid}/data/prefs (everything in S except purchases) and users/{uid}/months/{YYYY-MM} (that month's purchases).
+// A month is {v:1,json:"..."}. prefs is {v:2,s:{<key of S>:"<json>"}}: each setting is its own field, written with merge, so a
+// device that saves one setting from an out-of-date copy can't undo another device's change to a different one.
+// data/settings ({v:1,json}) is the old single-document form: read once to fill prefs, then left alone.
+// C.syn holds what this device last wrote or applied, so save() only writes real changes.
 // The month document a row is saved in. The rules only accept YYYY-MM or "none", so a row with a missing or odd date goes to "none".
 const mk=t=>/^\d{4}-\d{2}/.test(t.date||"")?t.date.slice(0,7):"none";
-function ser(){const o=Object.assign({},S);delete o.tx;const g=bare();S.tx.forEach(t=>(g[mk(t)]=g[mk(t)]||[]).push(t));
- const out={settings:JSON.stringify(o),months:bare()};for(const m in g)out.months[m]=JSON.stringify(g[m]);return out}
+function ser(){const p=bare(),g=bare();for(const k in S)if(k!="tx"){const j=JSON.stringify(S[k]);if(j!==undefined)p[k]=j}
+ S.tx.forEach(t=>(g[mk(t)]=g[mk(t)]||[]).push(t));
+ const out={prefs:p,months:bare()};for(const m in g)out.months[m]=JSON.stringify(g[m]);return out}
 function stat(){const el=$("sync");el.textContent=!C.on||!C.ready?"":C.err||(C.pend?(navigator.onLine?"Saving…":"Offline. Changes will sync when you’re back online."):"Saved");el.classList.toggle("ok",el.textContent=="Saved")}
 // C.un[key] counts this device's writes to a document that the server has not confirmed yet. While it is above zero,
 // incoming versions of that document are ignored (ours is newer and will win); when it reaches zero we re-check.
@@ -13,7 +17,9 @@ function put(key,p){C.pend++;C.un[key]=(C.un[key]||0)+1;stat();
  const end=e=>{C.pend--;C.err=e?"Couldn’t save ("+(e.code||e.message)+"). Reload the page.":"";stat();if(!--C.un[key]&&C.ready&&C.again)C.again()};
  p.then(()=>end(),end)}
 function cloudSave(){if(!C.ready)return;const F=C.F,cur=ser(),at=(...p)=>F.doc(C.db,"users",C.user.uid,...p);
- if(cur.settings!==C.syn.settings){C.syn.settings=cur.settings;put("s",F.setDoc(at("data","settings"),{v:1,json:cur.settings}))}
+ {const ch={},sy=C.syn.prefs;let n=0;for(const k in cur.prefs)if(cur.prefs[k]!==sy[k]){ch[k]=cur.prefs[k];n++}
+  for(const k in sy)if(!(k in cur.prefs)){ch[k]=F.deleteField();n++}
+  if(n){C.syn.prefs=cur.prefs;put("p",F.setDoc(at("data","prefs"),{v:2,s:ch},{merge:true}))}}
  for(const m in cur.months)if(cur.months[m]!==C.syn.months[m]){C.syn.months[m]=cur.months[m];put("m:"+m,F.setDoc(at("months",m),{v:1,json:cur.months[m]}))}
  // A month with no purchases left is written as an empty list, never deleted, so "missing" can't be mistaken for "deleted".
  for(const m in C.syn.months)if(!(m in cur.months)&&C.syn.months[m]!=="[]"){C.syn.months[m]="[]";put("m:"+m,F.setDoc(at("months",m),{v:1,json:"[]"}))}}
@@ -21,28 +27,33 @@ function stop(){C.unsub.forEach(f=>f());C.unsub=[];C.ready=false;C.again=null;C.
 function remoteRender(){const a=document.activeElement;
  if(a&&/^(INPUT|TEXTAREA)$/.test(a.tagName)&&a.type!="checkbox"&&$("app").contains(a)){if(!C.defer){C.defer=true;a.addEventListener("blur",()=>{C.defer=false;later(render)},{once:true})}}
  else render()}
-function listen(){const F=C.F,uid=C.user.uid,opt={includeMetadataChanges:true};let sS=null,mS=null,trust=false;stop();
+function listen(){const F=C.F,uid=C.user.uid,opt={includeMetadataChanges:true};let pS=null,sS=null,mS=null,trust=false;stop();
  const parse=j=>{try{return JSON.parse(j)}catch(e){return null}};
+ const fromP=d=>{const s=d.data().s,o=bare();if(!s||typeof s!="object")return null;for(const k in s){const x=parse(s[k]);if(x!=null||s[k]==="null")o[k]=x}return own(o)};
  // Show the app only once the data is known to be complete: from the server, or from this device's own cache
- // (which has the settings document only if it synced before). Otherwise a new device could overwrite real data.
- const check=()=>{if(C.ready||!sS||!mS)return;
-  if(sS.exists()&&sS.metadata.fromCache)trust=true;
-  if(!(sS.exists()||!sS.metadata.fromCache)||!(trust||!mS.metadata.fromCache))return;
-  S=Object.assign({tx:[],rules:{},cur:"₪"},sS.exists()&&own(parse(sS.data().json))||{});S.tx=[];
+ // (which has the prefs document only if it synced before). Otherwise a new device could overwrite real data.
+ // No prefs on the server yet: the old settings document fills them (the first save then writes every setting).
+ const check=()=>{if(C.ready||!pS||!sS||!mS)return;
+  if(pS.exists()&&pS.metadata.fromCache)trust=true;
+  if(!(pS.exists()||!pS.metadata.fromCache&&(sS.exists()||!sS.metadata.fromCache))||!(trust||!mS.metadata.fromCache))return;
+  S=Object.assign({tx:[],rules:{},cur:"₪"},(pS.exists()?fromP(pS):sS.exists()&&own(parse(sS.data().json)))||{});S.tx=[];
   mS.docs.slice().sort((a,b)=>a.id<b.id?-1:1).forEach(d=>{const a=parse(d.data().json);if(Array.isArray(a))S.tx.push(...a)});
-  fixMaps();C.syn=ser();if(!sS.exists())C.syn.settings=null;mS.forEach(d=>{if(!(d.id in C.syn.months))C.syn.months[d.id]=d.data().json});
-  C.ready=true;C.err="";C.again=()=>{onS(sS);onM(mS)};start();phoneListen()};
+  fixMaps();C.syn=ser();if(!pS.exists())C.syn.prefs=bare();mS.forEach(d=>{if(!(d.id in C.syn.months))C.syn.months[d.id]=d.data().json});
+  C.ready=true;C.err="";C.again=()=>{onP(pS);onM(mS)};start();phoneListen()};
  const fail=e=>{if(C.user&&C.user.uid!=uid)return;stop();
   if(e.code=="permission-denied")authShow("code");else{$("boot").hidden=false;$("boot").textContent="Couldn’t load your data ("+(e.code||e.message)+"). Check your connection and reload."}};
  // After the first load, apply only confirmed changes that came from another device.
- const onS=d=>{sS=d;if(!C.ready)return check();
-  if(d.metadata.hasPendingWrites||C.un.s||!d.exists()||d.data().json===C.syn.settings)return;
-  const o=parse(d.data().json);if(!o)return;S=Object.assign({rules:{},cur:"₪"},own(o),{tx:S.tx});fixMaps();C.syn.settings=ser().settings;remoteRender()};
+ const onS=d=>{sS=d;if(!C.ready)check()};
+ const onP=d=>{pS=d;if(!C.ready)return check();
+  if(d.metadata.hasPendingWrites||C.un.p||!d.exists())return;
+  const s=d.data().s||{},sy=C.syn.prefs,ks=Object.keys(s);if(ks.length==Object.keys(sy).length&&ks.every(k=>s[k]===sy[k]))return;
+  const o=fromP(d);if(!o)return;S=Object.assign({rules:{},cur:"₪"},o,{tx:S.tx});fixMaps();C.syn.prefs=ser().prefs;remoteRender()};
  const onM=q=>{mS=q;if(!C.ready)return check();
   const chg=[];q.forEach(d=>{const j=d.data().json;if(!d.metadata.hasPendingWrites&&!C.un["m:"+d.id]&&j!==C.syn.months[d.id])chg.push([d.id,parse(j),j])});
   if(!chg.length)return;
   chg.forEach(([m,a])=>{if(Array.isArray(a))S.tx=S.tx.filter(t=>mk(t)!=m).concat(a)});
   const cur=ser();chg.forEach(([m,a,j])=>{C.syn.months[m]=cur.months[m]||j});remoteRender()};
+ C.unsub.push(F.onSnapshot(F.doc(C.db,"users",uid,"data","prefs"),opt,onP,fail));
  C.unsub.push(F.onSnapshot(F.doc(C.db,"users",uid,"data","settings"),opt,onS,fail));
  C.unsub.push(F.onSnapshot(F.collection(C.db,"users",uid,"months"),opt,onM,fail))}
 // ---- Phone inbox ---- (rules and layout: docs/backend.md)
@@ -122,7 +133,7 @@ async function delAccount(){const B=C.B,F=C.F,u=C.auth.currentUser,pw=$("delpass
   await Promise.all(q.docs.map(d=>F.deleteDoc(d.ref)));
   // The phone key and anything waiting in the inbox (skipped quietly if the rules for them are not published yet).
   try{await F.deleteDoc(F.doc(C.db,"users",u.uid,"data","phone"));const ib=await F.getDocsFromServer(F.collection(C.db,"users",u.uid,"inbox"));await Promise.all(ib.docs.map(d=>F.deleteDoc(d.ref)))}catch(e){}
-  await F.deleteDoc(F.doc(C.db,"users",u.uid,"data","settings"));await F.deleteDoc(F.doc(C.db,"users",u.uid));
+  for(const n of["prefs","settings"])await F.deleteDoc(F.doc(C.db,"users",u.uid,"data",n));await F.deleteDoc(F.doc(C.db,"users",u.uid));
   await B.deleteUser(u);bye()}
  catch(e){$("boot").textContent="Couldn’t finish deleting ("+(e.code||e.message)+"). Reload the page and try again."}}
 async function cloudBoot(){$("app").hidden=true;$("boot").hidden=false;

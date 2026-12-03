@@ -21,7 +21,7 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/invites/$(request.resource.data.invite));
       allow delete: if request.auth != null && request.auth.uid == uid;
 
-      // The account's data: data/settings and months/{YYYY-MM}.
+      // The account's data: data/prefs, data/settings (the old form of prefs) and months/{YYYY-MM}.
       // Only the owner, and only once the profile (so a valid invite) exists.
       // (Named collections on purpose: a {name=**} wildcard would also match the profile itself.)
       function ownerWithProfile() {
@@ -35,9 +35,17 @@ service cloud.firestore {
           && request.resource.data.json is string
           && request.resource.data.json.size() < 900000;
       }
+      // data/prefs is {v: 2, s: {<setting>: "<text>"}}: one field per setting, so the app can save one setting at a time.
+      function validPrefs() {
+        return request.resource.data.keys().hasOnly(['v', 's'])
+          && request.resource.data.v == 2
+          && request.resource.data.s is map
+          && request.resource.data.s.size() <= 80;
+      }
       match /data/{doc} {
         allow read, delete: if ownerWithProfile();
         allow create, update: if ownerWithProfile() && doc == 'settings' && validDoc();
+        allow create, update: if ownerWithProfile() && doc == 'prefs' && validPrefs();
         // data/phone holds the phone key: {key: "<20 to 100 characters>"}. Only the owner can read or change it.
         allow create, update: if ownerWithProfile() && doc == 'phone'
           && request.resource.data.keys().hasOnly(['key'])

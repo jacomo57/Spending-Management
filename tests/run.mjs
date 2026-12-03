@@ -97,6 +97,7 @@ const rows = async p => { const b = p.locator("#showall"); if (await b.isVisible
 // Income and left over are not on the main screen any more: they are the 2nd and 3rd big numbers of the report.
 const repIn = async (p, inc, left) => { await p.click("#repb"); await text(p, "#report .rbig div:nth-child(2) b", inc); if (left != null) await text(p, "#report .rbig div:nth-child(3) b", left); await p.click("#pgback") };
 const repBigCount = async p => { await p.click("#repb"); await text(p, "#report .rbig b", "₪"); const n = await p.locator("#report .rbig div").count(); await p.click("#pgback"); return n };
+// Tests that add a purchase (dated today) next to other rows date those rows in this month, so the list shows both.
 const today = (d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"))(new Date());
 const text = async (p, sel, want) => {
   try { await p.waitForFunction(([s, w]) => { const e = document.querySelector(s); return e && e.textContent.includes(w) }, [sel, want], { timeout: 15000 }) }
@@ -172,6 +173,40 @@ async function smoke() {
     await total(d2, "₪ 3,325");
     await d1.click('tr:has(input[value="Booking.com Hotel"]) [data-del]');
     await total(d1, "₪ 2,635"); await total(d2, "₪ 2,635");
+  });
+  await test("month start day and sort order reach the second device", async () => {
+    const set = (p, sel, val) => p.evaluate(([s, x]) => { const e = document.querySelector(s); e.value = x; e.dispatchEvent(new Event("change", { bubbles: true })) }, [sel, val]);
+    await set(d1, "#mstart", "10"); await set(d1, "#sortf", "amt");
+    await d2.waitForFunction(() => S.mstart == 10 && S.sk == "amt", null, { timeout: 15000 });
+    const st = p => p.evaluate(() => JSON.stringify(Object.assign({}, S, { tx: 0 }), Object.keys(S).sort()));
+    eq(await st(d2), await st(d1), "settings on both devices");
+    eq(await d2.inputValue("#mstart"), "10", "field on the second device");
+    await set(d1, "#mstart", "1"); await set(d1, "#sortf", "date");
+    await d2.waitForFunction(() => S.mstart == null && S.sk == "date", null, { timeout: 15000 });
+  });
+  await test("a device that was offline does not undo another device's setting", async () => {
+    const set = (p, sel, val) => p.evaluate(([s, x]) => { const e = document.querySelector(s); e.value = x; e.dispatchEvent(new Event("change", { bubbles: true })) }, [sel, val]);
+    await d2.context().setOffline(true);
+    await set(d1, "#mstart", "12"); await saved(d1);
+    await set(d2, "#sortf", "amt");
+    await d2.context().setOffline(false);
+    await d2.waitForFunction(() => S.mstart == 12 && S.sk == "amt", null, { timeout: 15000 }).catch(() => {});
+    await d1.waitForFunction(() => S.mstart == 12 && S.sk == "amt", null, { timeout: 15000 }).catch(() => {});
+    eq(await d1.evaluate(() => [S.mstart, S.sk].join()), "12,amt", "first device");
+    eq(await d2.evaluate(() => [S.mstart, S.sk].join()), "12,amt", "second device");
+  });
+  await test("an account saved in the old single settings document is moved to prefs", async () => {
+    await d1.evaluate(async () => {
+      const F = C.F, at = n => F.doc(C.db, "users", C.user.uid, "data", n), o = Object.assign({}, S, { mstart: 7, sk: "desc" }); delete o.tx;
+      await F.deleteDoc(at("prefs")); await F.setDoc(at("settings"), { v: 1, json: JSON.stringify(o) });
+    });
+    await d1.reload(); await d1.locator("#app").waitFor();
+    await d1.waitForFunction(() => S.mstart == 7 && S.sk == "desc", null, { timeout: 15000 }); await saved(d1);
+    eq(await d1.evaluate(async () => { const d = await C.F.getDocFromServer(C.F.doc(C.db, "users", C.user.uid, "data", "prefs")); return d.data().s.mstart + d.data().s.sk }), '7"desc"', "prefs on the server");
+    await d2.waitForFunction(() => S.mstart == 7 && S.sk == "desc", null, { timeout: 15000 });
+    const set = (p, sel, val) => p.evaluate(([s, x]) => { const e = document.querySelector(s); e.value = x; e.dispatchEvent(new Event("change", { bubbles: true })) }, [sel, val]);
+    await set(d1, "#mstart", "1"); await set(d1, "#sortf", "date"); await saved(d1);
+    await d2.waitForFunction(() => S.mstart == null && S.sk == "date", null, { timeout: 15000 });
   });
   await test("second account sees none of it", async () => {
     d3 = await open(); await signUp(d3, B);
@@ -338,7 +373,8 @@ async function local() {
   });
   await test("search filters the list by every word and shows a found line", async () => {
     const p = await open("?local=1");
-    await paste(p, "Visa", "date,description,amount\n2026-11-03,Aroma Cafe,18\n2026-11-04,Aroma Bakery,45\n2026-11-05,Zara,450.9\n2026-11-06,קפה גן,20");
+    const m = today.slice(0, 8);
+    await paste(p, "Visa", `date,description,amount\n${m}01,Aroma Cafe,18\n${m}01,Aroma Bakery,45\n${m}01,Zara,450.9\n${m}01,קפה גן,20`);
     await total(p, "₪ 534");
     await p.fill("#q", "aroma"); eq(await rows(p), 2, "aroma rows"); await text(p, "#found", "2 found, ₪ 63");
     await p.fill("#q", "aroma 45"); eq(await rows(p), 1, "two words"); await text(p, "#found", "1 found, ₪ 45");
@@ -778,7 +814,7 @@ async function local() {
   });
   await test("an empty purchase abandoned on an earlier day is dropped on the next start", async () => {
     const p = await open("?local=1");
-    await paste(p, "Visa", "date,description,amount\n2026-11-03,Zara,300");
+    await paste(p, "Visa", `date,description,amount\n${today.slice(0, 8)}01,Zara,300`);
     await p.click("#addp"); eq(await rows(p), 2, "rows after Add");
     await p.reload(); await p.selectOption("#month", "all"); eq(await rows(p), 2, "today's empty row is kept");
     await setField(p.locator('tr:has([data-f="desc"][value=""]) [data-f="date"]'), "2026-01-01");
@@ -1016,7 +1052,7 @@ async function local() {
     await p.evaluate(() => { S.tx = [{ id: "a1", date: "2026-10-01", desc: "A", amt: 5, card: "Alpha joint", cat: "Other" }, { id: "b1", date: "2026-11-01", desc: "B", amt: 5, card: "Zed", cat: "Other" }]; save(); render() });
     eq(await p.evaluate(() => defCard()), "Zed", "most recent card");
     await p.evaluate(() => { S.defCard = "Alpha joint"; addPurchase() }); eq(await p.evaluate(() => S.tx[S.tx.length - 1].card), "Alpha joint", "★ default");
-    await p.evaluate(() => { S.tx = []; for (let i = 0; i < 230; i++) S.tx.push({ id: "r" + i, date: "2026-11-01", desc: "Row " + i, amt: 1, card: "Zed", cat: "Other" }); showAll = true; save(); render() });
+    await p.evaluate(m1 => { S.tx = []; for (let i = 0; i < 230; i++) S.tx.push({ id: "r" + i, date: m1, desc: "Row " + i, amt: 1, card: "Zed", cat: "Other" }); showAll = true; save(); render() }, today.slice(0, 8) + "01");
     eq(await p.locator("#rows tr:has([data-del])").count(), 100, "100 drawn"); await text(p, "#showmore", "Show 100 more · 130 not shown");
     await p.click("#showmore"); await p.click("#showmore"); eq(await p.locator("#rows tr:has([data-del])").count(), 230, "all drawn"); eq(await p.locator("#showmore").isHidden(), true, "nothing left");
     // Sorted by amount, a new empty expense sorts last (past row 100): it stays drawn while it is filled in, and the count leaves it out.

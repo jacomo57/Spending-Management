@@ -48,7 +48,7 @@ const FB_REAL={apiKey:"AIzaSyBeXWekBAG26oele2v7hAMDmLnIDW6D_uk",authDomain:"spen
 const LOCALHOST=/^(localhost|127\.0\.0\.1)$/.test(location.hostname),LOCALONLY=LOCALHOST&&/[?&]local=1/.test(location.search);
 const EMU=LOCALHOST&&!LOCALONLY;
 const FBC=EMU?{apiKey:"demo-key",authDomain:"demo-spend.firebaseapp.com",projectId:"demo-spend"}:LOCALONLY?null:FB_REAL;
-const C={on:!!FBC,un:{},ready:false,user:null,syn:{settings:null,months:bare()},pend:0,err:"",unsub:[],mode:null};
+const C={on:!!FBC,un:{},ready:false,user:null,syn:{prefs:bare(),months:bare()},pend:0,err:"",unsub:[],mode:null};
 if(!C.on)try{const r=localStorage.getItem("spend-v1");if(r)S=Object.assign(S,own(JSON.parse(r)))}catch(e){}
 function save(){if(C.on)return cloudSave();try{localStorage.setItem("spend-v1",JSON.stringify(S))}catch(e){}}
 // Card rules: S.cards[name] = percent of that card's purchases that counts (100 full, 50 half, 0 not counted).

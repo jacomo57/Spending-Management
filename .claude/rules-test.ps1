@@ -41,6 +41,15 @@ Expect 'A changes own profile afterwards' (Call Patch "users/$ua" $ta (& $prof '
 Expect 'A writes own settings' (Call Patch "users/$ua/data/settings" $ta $doc) 200
 Expect 'A writes own month' (Call Patch "users/$ua/months/2026-11" $ta $doc) 200
 $big = { param($n) '{"fields":{"v":{"integerValue":"1"},"json":{"stringValue":"' + ('x' * $n) + '"}}}' }
+$pref = { param($v, $extra) '{"fields":{"v":{"integerValue":"' + $v + '"},"s":{"mapValue":{"fields":{"mstart":{"stringValue":"10"}}}}' + $extra + '}}' }
+Expect 'A writes own prefs' (Call Patch "users/$ua/data/prefs" $ta (& $pref 2 '')) 200
+Expect 'A writes prefs with the wrong version' (Call Patch "users/$ua/data/prefs" $ta (& $pref 1 '')) 403
+Expect 'A writes prefs with an extra field' (Call Patch "users/$ua/data/prefs" $ta (& $pref 2 ',"json":{"stringValue":"{}"}')) 403
+Expect 'A writes prefs whose s is not a map' (Call Patch "users/$ua/data/prefs" $ta '{"fields":{"v":{"integerValue":"2"},"s":{"stringValue":"x"}}}') 403
+Expect 'A writes prefs in the old settings form' (Call Patch "users/$ua/data/prefs" $ta $doc) 403
+Expect 'A reads own prefs' (Call Get "users/$ua/data/prefs" $ta) 200
+Expect 'B (no profile) writes A prefs' (Call Patch "users/$ua/data/prefs" $tb (& $pref 2 '')) 403
+Expect 'Signed-out visitor reads A prefs' (Call Get "users/$ua/data/prefs" $null) 403
 Expect 'A writes a data document that is not settings' (Call Patch "users/$ua/data/other" $ta $doc) 403
 Expect 'A writes a month with a bad name' (Call Patch "users/$ua/months/2026-11-extra" $ta $doc) 403
 Expect 'A writes a month named with letters' (Call Patch "users/$ua/months/anything" $ta $doc) 403
@@ -105,6 +114,8 @@ Expect 'A deletes the phone key' (Call Delete "users/$ua/data/phone" $ta) 200
 Expect 'Phone adds after the key is deleted' (Call Post "users/$ua/inbox" $null (& $item $k2 '')) 403
 Expect 'A deletes own month' (Call Delete "users/$ua/months/2026-11" $ta) 200
 Expect 'A deletes own settings' (Call Delete "users/$ua/data/settings" $ta) 200
+Expect 'B (with profile) reads A prefs' (Call Get "users/$ua/data/prefs" $tb) 403
+Expect 'A deletes own prefs' (Call Delete "users/$ua/data/prefs" $ta) 200
 Expect 'A saves a phone key again' (Call Patch "users/$ua/data/phone" $ta (& $key $k1)) 200
 Expect 'A deletes own profile' (Call Delete "users/$ua" $ta) 200
 Expect 'Phone adds with a left-over key after the profile is deleted' (Call Post "users/$ua/inbox" $null (& $item $k1 '')) 403
