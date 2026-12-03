@@ -96,7 +96,7 @@ function tagSums(rows){const o=bare();rows.forEach(t=>{if(!t.skip)tags(t).forEac
 // only rows paid in the trip's currency or on its cards (any row when neither is set); never income, recurring bills or a row named like one.
 // The tag is made once from the name and never changes, so renaming a trip keeps its purchases.
 // S.hide = {tag: 1 (all of it) | [categories]}: the main screen leaves those rows out of its number, bars and list (user's choice 2026-12-03);
-// a row with two tags is hidden if either hides it. The budget, reports and the trip page still count every row.
+// a row with two tags is hidden if either hides it, and it leaves the budget too (user 2026-12-03). Reports and the trip page count every row.
 const tagOf=n=>String(n||"").toLowerCase().trim().replace(/\s+/g,"-").replace(/[^\p{L}\p{N}_-]/gu,"").slice(0,40);
 const trips=()=>Array.isArray(S.trips)?S.trips:[],curTrip=()=>trips().find(x=>x.tag==S.trip)||null;
 const addTag=(t,g)=>{if(g&&!tags(t).includes(g))t.note=((t.note||"")+" #"+g).trim().slice(0,500)};
@@ -667,17 +667,17 @@ function render(){$("sample").hidden=S.tx.length>0;
    <div class="cmpt"><div class="cr hd"><span></span><span>${esc(sm(A))}</span><span>${esc(sm(B))}</span><span>Change</span></div>${names.sort((x,y)=>Math.abs((ka.by[y]||0)-(kb.by[y]||0))-Math.abs((ka.by[x]||0)-(kb.by[x]||0))||x.localeCompare(y)).map(n=>ro(n,ka.by[n]||0,kb.by[n]||0)).join("")}${ro("Total spent",ka.spent,kb.spent,"tot")}${ka.inc||kb.inc?ro("In",ka.inc,kb.inc):""}</div>
    <div class="trend">${tr.map(([x,s])=>`<button data-tm="${x}" class="${x==m?"sel":""}"><span>${esc(mname(x))}</span><span class="bar"><i style="width:${Math.max(0,s)/tm*100}%;background:var(--mute)"></i></span><span class="amt">${fmt(s)}</span></button>`).join("")}</div>`:`<span class="msg">No months yet.</span>`}}
  const all=repRows(m),hidR=showHid?[]:all.filter(hid),base=hidR.length?all.filter(t=>!hid(t)):all;
- // Hidden tags leave the number, bars and list; the budget still compares against everything (tA, bA).
- const K=calc(base),KA=hidR.length?calc(all):K,ign=base.filter(t=>t.skip),tot=K.spent,per=K.per,by=K.by,tA=KA.spent,bA=KA.by;
+ // Hidden tags leave the number, bars, list and the budget (user decided 2026-12-03: a hidden trip does not count against the budget).
+ const K=calc(base),ign=base.filter(t=>t.skip),tot=K.spent,per=K.per,by=K.by;
  // Budgets are monthly and cover all cards, so they show only with one month picked and no card filter.
  const B=S.budget&&S.budget.cats?S.budget:{total:0,cats:bare()},bOn=m.length==7&&cardF=="all",bc=bOn?B.cats:bare();
  let bl="";
  let bh="";
- if(bOn&&B.total>0){const left=B.total-tA,u=tA/B.total;bh=`<div class="bar hbar${u>1?" over":u>=.8?" mid":""}" aria-hidden="true"><i style="width:${Math.max(0,Math.min(1,u))*100}%"></i></div><div class="l${left<0?" over":""}" id="budline">${left<0?fmt(-left)+" over the "+fmt(B.total)+" budget":fmt(left)+" left of "+fmt(B.total)}</div>`}
- if(bOn){const ov=S.cats.filter(c=>bLvl(bA[c]||0,B.cats[c])==2),nr=S.cats.filter(c=>bLvl(bA[c]||0,B.cats[c])==1);
+ if(bOn&&B.total>0){const left=B.total-tot,u=tot/B.total;bh=`<div class="bar hbar${u>1?" over":u>=.8?" mid":""}" aria-hidden="true"><i style="width:${Math.max(0,Math.min(1,u))*100}%"></i></div><div class="l${left<0?" over":""}" id="budline">${left<0?fmt(-left)+" over the "+fmt(B.total)+" budget":fmt(left)+" left of "+fmt(B.total)}</div>`}
+ if(bOn){const ov=S.cats.filter(c=>bLvl(by[c]||0,B.cats[c])==2),nr=S.cats.filter(c=>bLvl(by[c]||0,B.cats[c])==1);
   if(ov.length||nr.length)bl+=`<div class="l" id="budalert">${ov.length?`<span class="over">Over budget: ${ov.map(esc).join(", ")}</span>`:""}${ov.length&&nr.length?" · ":""}${nr.length?"Near the limit (80%+): "+nr.map(esc).join(", "):""}</div>`}
- if(bOn&&bLvl(tA,B.total)==1)bl+=`<div class="l" id="totalalert">Near the limit (80%+): the whole budget</div>`;
- budNote(bOn,m,B,bA,tA);
+ if(bOn&&bLvl(tot,B.total)==1)bl+=`<div class="l" id="totalalert">Near the limit (80%+): the whole budget</div>`;
+ budNote(bOn,m,B,by,tot);
  {const cs=S.cats.reduce((a,c)=>a+(+B.cats[c]||0),0),el=$("budsum");el.hidden=!cs;if(cs)el.innerHTML=`Set in the categories: <b>${fmt(cs)}</b>`+(B.total>0?(B.total>=cs?` · <b>${fmt(B.total-cs)}</b> left of the ${fmt(B.total)} total`:` · <b class="over">${fmt(cs-B.total)}</b> more than the ${fmt(B.total)} total`):"")}
  if(document.activeElement!=$("btotal"))$("btotal").value=B.total||"";if(document.activeElement!=$("mstart"))$("mstart").value=S.mstart||"";
  {const ks=Object.keys(S.rules).sort((x,y)=>x.localeCompare(y)),co=[...S.cats,"Other"];
@@ -697,7 +697,7 @@ function render(){$("sample").hidden=S.tx.length>0;
  // "Bars: budget" only means something when a category has a budget, so the button shows only then (and not in Compare or Edit).
  const hasCB=S.cats.some(c=>bc[c]>0),bm=S.barMode=="budget"&&hasCB;$("bmb").textContent=bm?"Bars: budget":"Bars: amount";$("bmb").hidden=!hasCB||cmp||catAll;
  $("cats").hidden=cmp;document.querySelectorAll("[data-cs]").forEach(b=>b.hidden=cmp);$("catall").hidden=cmp;
- const bw=(c,x)=>{const b=bc[c]>0?bc[c]:0,r=b?(bA[c]||0)/b:0;return `<span class="bw${r>1?" over":""}" data-c="${esc(c)}"><span class="bar"><i style="width:${Math.max(0,Math.min(1,bm?r:x/mx))*100}%;background:${r>1?"var(--bad)":r>=.8?"var(--warn)":COL[c]||"var(--mute)"}"></i></span><span class="amt">${fmt(x)}${b?`<small class="c">of ${fmt(b)}</small>`:""}</span></span>`};
+ const bw=(c,x)=>{const b=bc[c]>0?bc[c]:0,r=b?(by[c]||0)/b:0;return `<span class="bw${r>1?" over":""}" data-c="${esc(c)}"><span class="bar"><i style="width:${Math.max(0,Math.min(1,bm?r:x/mx))*100}%;background:${r>1?"var(--bad)":r>=.8?"var(--warn)":COL[c]||"var(--mute)"}"></i></span><span class="amt">${fmt(x)}${b?`<small class="c">of ${fmt(b)}</small>`:""}</span></span>`};
  const ord=S.cats.map((_,i)=>i);if(S.catSort!="manual")ord.sort((a,b)=>(by[S.cats[b]]||0)-(by[S.cats[a]]||0));
  // Main screen: only the picked categories (S.catPick, saved and synced), or the 4 biggest of the period when none were picked,
  // in the order above (by size or the user's own). "All categories · Edit" opens every row with its editing controls and the ☆ to pick.
@@ -769,7 +769,7 @@ function trpDraw(){const el=$("trplist");el.hidden=!!trpEd;$("trpform").hidden=!
  el.innerHTML=(trips().map(y=>`<div class="tcard"><button class="tbtn" data-topen="${esc(y.tag)}"><b dir="auto">✈ ${esc(y.name)}</b>${S.trip==y.tag?'<span class="tcur">Current</span>':""}<small>#${esc(y.tag)}${y.cur?" · "+y.cur:""}${y.from?" · "+tdates(y):""}</small></button><b>${fmt(calc(tagRows(y.tag)).spent)}</b>
   <label class="row tsw"><input type="checkbox" data-tcur="${esc(y.tag)}"${S.trip==y.tag?" checked":""}> Tag new purchases #${esc(y.tag)}</label></div>`).join("")||`<div class="sub">No trips yet. While a trip is current, every purchase you add gets its #tag.</div>`)+
   `<div class="row"><button class="pri" id="tnew">+ New trip</button></div>`+
-  (tg.length?`<h3>Show on the main screen</h3><div class="sub">A hidden tag leaves the main screen's number, bars and list. The budget, reports and trip pages still count it.</div>`+tg.map(g=>{const rs=tagRows(g),cs=[...new Set(rs.filter(t=>!t.inc).map(t=>t.cat))].sort((a,b)=>a.localeCompare(b)),h=hv(g);
+  (tg.length?`<h3>Show on the main screen</h3><div class="sub">A hidden tag leaves the main screen's number, bars, list and budget. Reports and trip pages still count it.</div>`+tg.map(g=>{const rs=tagRows(g),cs=[...new Set(rs.filter(t=>!t.inc).map(t=>t.cat))].sort((a,b)=>a.localeCompare(b)),h=hv(g);
    return `<label class="row thide"><input type="checkbox" data-hshow="${esc(g)}"${h===1?"":" checked"}><b dir="auto">#${esc(g)}</b><span class="sub">${fmt(calc(rs).spent)}</span></label>`+(h===1||cs.length<2?"":cs.map(c=>`<label class="row thc"><input type="checkbox" data-hg="${esc(g)}" data-hc="${esc(c)}"${Array.isArray(h)&&h.includes(c)?"":" checked"}> ${ic(c)}${esc(c)}</label>`).join(""))}).join(""):"")}
 function trpForm(tag){const x=trips().find(y=>y.tag==tag)||{};trpEd=tag||"new";$("tmsg").textContent="";
  $("tname").value=x.name||"";$("ttag").textContent=x.tag?"#"+x.tag+" (the tag stays when the name changes)":"";$("tfrom").value=x.from||"";$("tto").value=x.to||"";

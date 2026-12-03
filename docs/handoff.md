@@ -10,7 +10,7 @@ Last updated 2026-12-03. Project `C:\Claude\Spending Project`, branch `dev`, rem
 - Firebase sign-up stays ON on purpose (user decided 2026-11-23).
 
 ## Next (user decided 2026-12-03, in this order)
-- Trips: live 2026-12-03 (docs/spec.md "Trips"). Open question for the user: should a HIDDEN trip still count against the monthly budget? Now it does (the user said trips count in the monthly total); flipping it is one line in render() (tA/bA). User to check on the phone: More → Trips → + New trip, add a purchase, hide the tag with 👁.
+- Trips: live 2026-12-03 (docs/spec.md "Trips"). A hidden trip leaves the budget too (user decided). User to check on the phone: More → Trips → + New trip, add a purchase, hide the tag with 👁.
 - Trips, left on purpose (review 2026-12-03): Compare and the trend strip ignore hiding; a trip's Report leaves the main screen on All months with Search #tag.
 - (3) PC redesign: later (ideas: two columns, side-panel pages, keyboard shortcuts, select many rows, drop a file to import, sticky totals).
 - User: press Reload on every device when "Update available" shows (an old version saves settings where the new one doesn't read them); check that the month start day now stays on both devices.

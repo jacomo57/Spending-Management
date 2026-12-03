@@ -1099,7 +1099,7 @@ async function local() {
     eq(await p.evaluate(() => { const o = clean(JSON.parse(JSON.stringify({ tx: [], trips: [{ name: "A b", tag: "a-b", from: "2026-01-01", cur: "XXX", cards: ["Max", 3], cats: { Groceries: 100, Shopping: -1 } }, { name: "dup", tag: "a-b" }], trip: "nope", hide: { "a-b": 1, x: ["Shopping", 2], y: "yes" } }))); return JSON.stringify([o.trips, o.trip, o.hide]) }),
       JSON.stringify([[{ name: "A b", tag: "a-b", from: "2026-01-01", cards: ["Max"], cats: { Groceries: 100 } }], undefined, { "a-b": 1, x: ["Shopping"] }]), "a restored backup is cleaned");
   });
-  await test("trips: hiding a tag drops it from the number, bars and list (budget still counts it); one category of a tag; Show; a trip's page and form", async () => {
+  await test("trips: hiding a tag drops it from the number, bars, list and budget; one category of a tag; Show; a trip's page and form", async () => {
     const p = await open("?local=1");
     await p.evaluate(m => { S.tx = [{ id: "a1", date: m + "01", desc: "Super", amt: 100, card: "Visa", cat: "Groceries" }, { id: "a2", date: m + "02", desc: "Trattoria", amt: 300, card: "Visa", cat: "Eating out", note: "#milan" },
       { id: "a3", date: m + "02", desc: "Rinascente", amt: 50, card: "Max", cat: "Shopping", note: "#milan" }]; S.budget = { total: 1000, cats: bare() }; S.trips = [{ name: "Milan", tag: "milan", cats: bare({ "Eating out": 200 }) }]; save(); render() }, today.slice(0, 8));
@@ -1108,7 +1108,7 @@ async function local() {
     await p.click('[data-hide="milan"]'); await total(p, "₪ 100");
     await text(p, "#hidl", "#milan");
     eq((await p.locator("#hidl").textContent()).includes("₪ 350"), true, "not shown amount");
-    await text(p, "#budline", "₪ 550 left of ₪ 1,000");
+    await text(p, "#budline", "₪ 900 left of ₪ 1,000");
     eq(await p.locator('#tags .tg.off [data-tag="milan"]').count(), 1, "a hidden tag keeps its chip");
     eq(await rows(p), 1, "list leaves it out");
     await p.fill("#q", "#milan"); await text(p, "#found", "2 found"); await p.fill("#q", "");
