@@ -690,7 +690,7 @@ function render(){$("sample").hidden=S.tx.length>0;
  $("budlist").innerHTML=S.cats.map((c,i)=>`<label class="row"><span dir="auto" style="width:150px">${esc(c)}</span><input data-bi="${i}" type="number" min="0" step="1" value="${MB.cats[c]||""}" placeholder="No budget" style="width:120px" aria-label="Budget for ${esc(c)}"></label>`).join("");
  const P=cardF=="all"?per:calc(S.tx.filter(t=>(m=="all"||pk(t.date).startsWith(m))&&(tagV?tags(t).includes(tagV):showHid||!hid(t)))).per,shown=Object.keys(P).concat(cardF!="all"&&!(cardF in P)?[cardF]:[]).sort((a,b)=>(P[b]||0)-(P[a]||0)||a.localeCompare(b)),one=cardF!="all"?rl(pct(cardF)):shown.length==1?rl(pct(shown[0])):"";
  {const el=$("tagbar");el.hidden=!tagV;if(tagV){const fx=TT&&TT.cur?base.filter(t=>!t.skip&&!t.inc&&t.fx&&t.fx.c==TT.cur).reduce((a,t)=>a+(t.amt?t.fx.a*v(t)/t.amt:0),0):0;
-  el.innerHTML=`<button class="lnk" id="tagback">‹ Everything</button><span class="tbn"><b dir="auto">${TT?"✈ "+esc(TT.name):"#"+esc(tagV)}</b><small>${TT?"#"+esc(tagV)+(TT.from?" · "+tdates(TT):""):"Tag"}${fx?" · "+fmtc(fx,TT.cur)+" paid in "+TT.cur:""}</small></span>${TT?`<button data-tedit="${esc(tagV)}">Edit trip</button>`:""}`}}
+  el.innerHTML=`<button class="lnk" id="tagback">‹ Main</button><span class="tbn"><b dir="auto">${TT?"✈ "+esc(TT.name):"#"+esc(tagV)}</b><small>${TT?"#"+esc(tagV)+(TT.from?" · "+tdates(TT):""):"Tag"}${fx?" · "+fmtc(fx,TT.cur)+" paid in "+TT.cur:""}</small></span>${TT?`<button data-tedit="${esc(tagV)}">Edit trip</button>`:""}`}}
  {const el=$("trip"),bc2=buyC(),hc=homeC(),ct=tagV?null:curTrip();el.hidden=bc2==hc&&!ct;
   // The current trip (tap: its page), then the currency purchases are entered in.
   const th=ct?`<button class="lnk" data-trip="${esc(ct.tag)}">✈ <b dir="auto">${esc(ct.name)}</b> · #${esc(ct.tag)} · ${fmt(calc(S.tx.filter(t=>tags(t).includes(ct.tag))).spent)} so far ›</button>`:"";
@@ -759,7 +759,7 @@ function render(){$("sample").hidden=S.tx.length>0;
 const tday=d=>new Date(d+"T12:00").toLocaleDateString("en-GB",{day:"numeric",month:"short"}),tdates=x=>x.from?(x.to?tday(x.from)+(x.to!=x.from?" – "+tday(x.to):""):"from "+tday(x.from)):"";
 const tagRows=g=>S.tx.filter(t=>tags(t).includes(g));
 // A tag's view (2026-12-03): the main screen with only that tag's purchases (a trip's or any #tag's), everything else working as usual.
-// Entering keeps the month, card, category and search you had and puts them back on the way out (‹ Everything, or the phone's Back).
+// Entering keeps the month, card, category and search you had and puts them back on the way out (‹ Main, or the phone's Back).
 function tagOpen(g){if(!tagV)tagPrev={m:$("month").value,q,cardF,cat,showAll};tagV=g;panel=null;rp=false;trpEd=null;cmp=false;q="";$("q").value="";cat=null;cardF="all";pendingMonth="all";render();window.scrollTo(0,0)}
 function tagClose(){const p=tagPrev||{};tagV=tagPrev=null;q=p.q||"";$("q").value=q;cat=p.cat||null;cardF=p.cardF||"all";showAll=!!p.showAll;pendingMonth=p.m||null;cmp=false;render();window.scrollTo(0,0)}
 // A trip with a start date but no end ends today when it stops being current, so statements imported later tag its days and nothing after.
