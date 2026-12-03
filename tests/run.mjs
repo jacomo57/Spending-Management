@@ -185,6 +185,14 @@ async function smoke() {
     await set(d1, "#mstart", "1"); await set(d1, "#sortf", "date");
     await d2.waitForFunction(() => S.mstart == null && S.sk == "date", null, { timeout: 15000 });
   });
+  await test("a trip made on one device and a tag hidden on the other reach both", async () => {
+    await d1.click('#menu [data-p="trp"]'); await d1.click("#tnew"); await d1.fill("#tname", "Sync Trip"); await d1.click("#trpform button.pri");
+    await d2.waitForFunction(() => S.trip == "sync-trip" && S.trips.some(x => x.name == "Sync Trip"), null, { timeout: 15000 });
+    await d2.evaluate(() => { S.hide = bare({ "sync-trip": 1 }); save() });
+    await d1.waitForFunction(() => S.hide && S.hide["sync-trip"] === 1 && S.trip == "sync-trip", null, { timeout: 15000 });
+    await d1.evaluate(() => { delete S.trip; S.trips = []; delete S.hide; save(); panel = null; render() });
+    await d2.waitForFunction(() => !S.trip && !S.trips.length && !S.hide, null, { timeout: 15000 });
+  });
   await test("a device that was offline does not undo another device's setting", async () => {
     const set = (p, sel, val) => p.evaluate(([s, x]) => { const e = document.querySelector(s); e.value = x; e.dispatchEvent(new Event("change", { bubbles: true })) }, [sel, val]);
     await d2.context().setOffline(true);
@@ -390,7 +398,7 @@ async function local() {
     await total(p, "₪ 28");
     eq(await p.locator("#menu").isHidden(), true, "menu closed");
     await p.locator("#more").click(); eq(await p.locator("#menu").isVisible(), true, "menu open");
-    eq((await p.locator("#menu button").allTextContents()).slice(0, 7).join("|"), "Import|Cards|Recurring|Budget|Report|Merchants|Backup", "menu order (Account is called Backup in local mode)");
+    eq((await p.locator("#menu button").allTextContents()).slice(0, 8).join("|"), "Import|Cards|Recurring|Budget|Trips|Report|Merchants|Backup", "menu order (Account is called Backup in local mode)");
     await p.keyboard.press("Escape"); eq(await p.locator("#menu").isHidden(), true, "Escape closes");
     await p.locator("#more").click(); await p.locator("#more").click(); eq(await p.locator("#menu").isHidden(), true, "button closes");
     await p.locator("#more").click(); await p.locator("main h1").click(); eq(await p.locator("#menu").isHidden(), true, "outside click closes");
@@ -1073,6 +1081,47 @@ async function local() {
     const before = asked; await p.evaluate(() => wdRun()); eq(asked, before, "nothing asked twice");
     eq(await p.evaluate(() => guess("Zimbolo")), "Groceries", "later purchases use the kept answer without asking");
     eq(await p.evaluate(() => { S.rules["qwerty"] = "Other"; S.tx[1].cat = "Other"; return Object.keys(WD).sort().join() }), "qwerty,zimbolo", "asked once per merchant");
+  });
+  await test("trips: the current trip tags what you add (button, + sheet, phone); imports inside the dates only by currency or card, never recurring", async () => {
+    const p = await open("?local=1");
+    const m = today.slice(0, 8);
+    eq(await p.evaluate(() => [tagOf("New York"), tagOf("מילאנו 2027"), tags({ note: "x #" + tagOf("New York") }).join()].join("|")), "new-york|מילאנו-2027|new-york", "tag from a name");
+    await p.evaluate(() => { S.recur = [{ id: "r1", desc: "Netflix", amt: 50, day: 1, card: "Visa" }]; S.trips = [{ name: "Milan", tag: "milan", from: "2026-01-10", to: "2026-01-12", cur: "EUR", cards: ["Max"] }]; S.trip = "milan"; save(); render() });
+    await p.click("#addp"); eq(await p.evaluate(() => S.tx.at(-1).note), "#milan", "Add expense");
+    await p.evaluate(() => { sheetOpen(); $("shamt").value = "12"; $("shdesc").value = "Gelato"; sheetSave(); inboxAdd([["k1", { amt: "9", desc: "Espresso" }]]); addPurchase(true) });
+    eq(await p.evaluate(() => S.tx.slice(-3).map(t => t.note || "").join()), "#milan,#milan,", "+ sheet and phone tagged, income not");
+    await p.evaluate(() => { delete S.trip; save() });
+    await paste(p, "Visa", ["Date,Description,Amount", "2026-01-11,Coop Milano,30", "2026-01-11,Netflix,50", "2026-01-15,After trip,20"].join(String.fromCharCode(10)));
+    await paste(p, "Max", ["Date,Description,Amount", "2026-01-10,Bar Milano,8", "2026-01-09,Before trip,5"].join(String.fromCharCode(10)));
+    eq(await p.evaluate(() => S.tx.filter(t => tags(t).includes("milan") && t.date < "2026-02").map(t => t.desc).join()), "Bar Milano", "only the trip's card, inside the dates; not recurring");
+    eq(await p.evaluate(() => { S.trips.push({ name: "Open", tag: "open", from: "2026-01-01", cur: "EUR" }); tripCur(S.trips[1]); const b1 = S.buy; renameCard("Max", "Max 5315"); tripCur(null); return [b1, S.buy || "", S.trips[1].to == ymd(), S.trips[0].cards.join()].join() }), "EUR,,true,Max 5315", "an open trip ends when switched off; currency reset; card rename reaches the trip");
+    eq(await p.evaluate(() => { const x = { name: "Rome", tag: "rome", from: "2026-01-11" }; return [tripFits(x, { id: "a", date: "2026-01-11", desc: "Coop" }), tripFits(x, { id: "rec-1", date: "2026-01-11", desc: "Rent" }), tripFits(x, { id: "b", date: "2026-01-11", desc: "netflix" }), tripFits(x, { id: "c", date: "2026-01-10", desc: "Coop" })].join() }), "true,false,false,false", "no currency or cards: any row inside the dates");
+    eq(await p.evaluate(() => { const o = clean(JSON.parse(JSON.stringify({ tx: [], trips: [{ name: "A b", tag: "a-b", from: "2026-01-01", cur: "XXX", cards: ["Max", 3], cats: { Groceries: 100, Shopping: -1 } }, { name: "dup", tag: "a-b" }], trip: "nope", hide: { "a-b": 1, x: ["Shopping", 2], y: "yes" } }))); return JSON.stringify([o.trips, o.trip, o.hide]) }),
+      JSON.stringify([[{ name: "A b", tag: "a-b", from: "2026-01-01", cards: ["Max"], cats: { Groceries: 100 } }], undefined, { "a-b": 1, x: ["Shopping"] }]), "a restored backup is cleaned");
+  });
+  await test("trips: hiding a tag drops it from the number, bars and list (budget still counts it); one category of a tag; Show; a trip's page and form", async () => {
+    const p = await open("?local=1");
+    await p.evaluate(m => { S.tx = [{ id: "a1", date: m + "01", desc: "Super", amt: 100, card: "Visa", cat: "Groceries" }, { id: "a2", date: m + "02", desc: "Trattoria", amt: 300, card: "Visa", cat: "Eating out", note: "#milan" },
+      { id: "a3", date: m + "02", desc: "Rinascente", amt: 50, card: "Max", cat: "Shopping", note: "#milan" }]; S.budget = { total: 1000, cats: bare() }; S.trips = [{ name: "Milan", tag: "milan", cats: bare({ "Eating out": 200 }) }]; save(); render() }, today.slice(0, 8));
+    await p.selectOption("#month", today.slice(0, 7));
+    await total(p, "₪ 450");
+    await p.click('[data-hide="milan"]'); await total(p, "₪ 100");
+    await text(p, "#hidl", "#milan");
+    eq((await p.locator("#hidl").textContent()).includes("₪ 350"), true, "not shown amount");
+    await text(p, "#budline", "₪ 550 left of ₪ 1,000");
+    eq(await p.locator('#tags .tg.off [data-tag="milan"]').count(), 1, "a hidden tag keeps its chip");
+    eq(await rows(p), 1, "list leaves it out");
+    await p.fill("#q", "#milan"); await text(p, "#found", "2 found"); await p.fill("#q", "");
+    await p.click("#hidshow"); await total(p, "₪ 450"); await text(p, "#hidl", "Hide them"); await p.click("#hidshow"); await total(p, "₪ 100");
+    await p.click('[data-hide="milan"]'); await total(p, "₪ 450");
+    await p.click('#tags [data-p="trp"]');
+    await p.locator('[data-hg="milan"][data-hc="Eating out"]').uncheck(); await total(p, "₪ 150");
+    eq(await p.evaluate(() => JSON.stringify(S.hide)), '{"milan":["Eating out"]}', "one category hidden");
+    await p.click('[data-topen="milan"]'); await text(p, "#trplist .tsum .n", "₪ 350"); await text(p, "#trplist", "₪ 300 of ₪ 200"); await text(p, "#pgtitle", "Milan");
+    await p.click("[data-tedit]"); eq(await p.inputValue("#tname"), "Milan", "form filled"); await p.fill("#tname", "Milano"); await p.click("#trpform button.pri");
+    eq(await p.evaluate(() => JSON.stringify(S.trips)), '[{"name":"Milano","tag":"milan","cats":{"Eating out":200}}]', "renamed, tag and budget kept");
+    await p.click("[data-trep]"); await text(p, "#report .rbig b", "₪ 350"); await p.click("#pgback"); await text(p, "#trplist .tsum .n", "₪ 350");
+    await p.click("[data-tdel]"); eq(await p.evaluate(() => S.trips.length), 0, "deleted"); await p.click("#undo"); eq(await p.evaluate(() => S.trips.length), 1, "undo");
   });
   await test("one number rule (phone amount with a comma), impossible or month-first dates, the default card, at most 100 rows drawn", async () => {
     const p = await open("?local=1");

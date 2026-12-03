@@ -177,6 +177,19 @@ body.rep #report{background:var(--card);border:1px solid var(--line);border-radi
 .sp{display:flex;gap:2px;align-items:center;min-width:190px}.sp select{flex:1;min-width:0}.sp input{width:70px;flex:none;text-align:right}.sp .x{flex:none}
 small.sr{text-align:left;padding:0 6px 3px}
 .tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.tags button{font-size:13px;padding:3px 10px}
+/* Trips: tag chips with an eye to hide them from the main screen; the Trips page and a trip's page (two columns on the computer). */
+.tags .tg{display:inline-flex}.tags .tg>button:first-child{border-start-end-radius:0;border-end-end-radius:0}.tags .eye{border-start-start-radius:0;border-end-start-radius:0;border-inline-start:0;padding:3px 8px}
+.tags .tg.off>button:first-child{opacity:.55;text-decoration:line-through}
+.lnk{border:0;background:none;color:var(--acc);font:inherit;font-weight:600;padding:0;cursor:pointer;text-align:start}
+.tcard{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 14px;display:grid;grid-template-columns:1fr auto;gap:6px 10px;align-items:center}
+.tcard .tbtn{border:0;background:none;color:inherit;font:inherit;padding:0;text-align:start;cursor:pointer}.tcard .tbtn small{display:block}.tcard .tsw{grid-column:1/-1;font-size:14px}
+.tcur{font-size:11px;font-weight:700;color:var(--onacc,#fff);background:var(--acc);border-radius:6px;padding:2px 6px;margin-inline-start:6px}
+.trow{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px}.trow small,.tcard small{display:block;color:var(--mute);font-size:12px}.trow .bar{grid-column:1/-1}
+.thide{gap:8px}.thc{padding-inline-start:26px;font-size:14px}
+#p-trp .row>input[type=checkbox]{flex:none;width:18px;height:18px;margin:0}#p-trp label.row{justify-content:flex-start;gap:8px}
+.thead b{font-size:18px}@media (max-width:640px){.thead{display:none}}
+#p-trp h3{margin:14px 0 4px;font-size:15px}.tsum{margin-top:0}
+@media (min-width:900px){.tcol{display:grid;grid-template-columns:1fr 1fr;gap:24px}}
 /* Phone: a split purchase gets a full-width category row of its own, under the date and card. */
 @media (max-width:640px){.sp{min-width:0;gap:4px;margin-top:4px}.sp input{width:96px}/* A split purchase: its parts take the full width under the category box, which keeps its 7 of 12 columns next to the card */
 tr:has(.sp) td.ct{grid-column:1/-1;grid-row:3}tr:has(.sp) td.ct>select{width:calc((100% - 66px)*7/12 + 36px)}tr:has(.sp) td.cd{grid-row:3;align-self:start}}

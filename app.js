@@ -49,7 +49,7 @@ const own=o=>{if(o&&typeof o=="object")delete o["__proto__"];return o};
 function fixMaps(){for(const k of["rules","cards","recDone","hue","alias","icon"])if(!S[k]||typeof S[k]!="object"||Object.getPrototypeOf(S[k]))S[k]=bare(S[k]);
  const b=S.budget;if(b&&typeof b=="object"&&b.cats&&Object.getPrototypeOf(b.cats))b.cats=bare(b.cats)}
 let S={tx:[],rules:{},cur:"₪"};
-let cap=100,capK="",wAll=false,HOW="exp",rpT="month",rpN=12,FOUND=[],rp=false,rpM=null,rpL=true,rpS=false,cmp=false,cmA=null,cmB=null,q="",cardF="all",CL=[],crdMsg="",cat=null,catMsg="",panel=null,focusCat=null,showAll=false,catAll=false,catTop=[];
+let cap=100,capK="",wAll=false,HOW="exp",rpT="month",rpN=12,FOUND=[],rp=false,rpM=null,rpL=true,rpS=false,cmp=false,cmA=null,cmB=null,q="",cardF="all",CL=[],crdMsg="",cat=null,catMsg="",panel=null,focusCat=null,showAll=false,catAll=false,catTop=[],showHid=false,trpOpen=null,trpEd=null;
 // Accounts + cloud sync (Firebase): see docs/backend.md. The cloud code is in cloud.js.
 // FB_REAL = the real project's firebaseConfig (public by design; firestore.rules is the protection).
 // If it is set to null the site falls back to local-only mode (localStorage, no sign-in).
@@ -90,6 +90,23 @@ function fitSplit(x){if(x.split==null)return;const s=x.amt<0?-1:1;
 // tagSums(rows) -> [[tag, spent]] by v(t), largest first, ignored rows left out.
 const tags=t=>t.note?[...new Set((String(t.note).toLowerCase().match(/#[\p{L}\p{N}_-]+/gu)||[]).map(x=>x.slice(1)))]:[];
 function tagSums(rows){const o=bare();rows.forEach(t=>{if(!t.skip)tags(t).forEach(g=>{o[g]=(o[g]||0)+v(t)})});return Object.keys(o).map(g=>[g,o[g]]).sort((x,y)=>y[1]-x[1]||x[0].localeCompare(y[0]))}
+// Trips (2026-12-03): S.trips=[{name,tag,from?,to?,cur?,cards?:[card],cats?:{category:budget}}]; S.trip = the current trip's tag.
+// While a trip is current, every purchase a person adds (Add expense, the + sheet, the phone inbox and voice) gets its #tag in the note.
+// A trip with dates also tags statement rows imported later (and rows already saved, when the trip is saved) that fall inside them:
+// only rows paid in the trip's currency or on its cards (any row when neither is set); never income, recurring bills or a row named like one.
+// The tag is made once from the name and never changes, so renaming a trip keeps its purchases.
+// S.hide = {tag: 1 (all of it) | [categories]}: the main screen leaves those rows out of its number, bars and list (user's choice 2026-12-03);
+// a row with two tags is hidden if either hides it. The budget, reports and the trip page still count every row.
+const tagOf=n=>String(n||"").toLowerCase().trim().replace(/\s+/g,"-").replace(/[^\p{L}\p{N}_-]/gu,"").slice(0,40);
+const trips=()=>Array.isArray(S.trips)?S.trips:[],curTrip=()=>trips().find(x=>x.tag==S.trip)||null;
+const addTag=(t,g)=>{if(g&&!tags(t).includes(g))t.note=((t.note||"")+" #"+g).trim().slice(0,500)};
+const tagNew=t=>{if(S.trip&&!t.inc)addTag(t,S.trip)};
+const hv=g=>S.hide&&Object.hasOwn(S.hide,g)?S.hide[g]:0;
+// shortcut: hides by the row's main category, so a split's other parts go with it; hide split parts separately only if asked.
+const hid=t=>tags(t).some(g=>{const h=hv(g);return h===1||Array.isArray(h)&&h.includes(t.cat)});
+const recName=d=>(S.recur||[]).some(r=>r.desc&&r.desc.trim().toLowerCase()==String(d||"").trim().toLowerCase());
+const tripFits=(x,t)=>!!x.from&&!t.inc&&!String(t.id).startsWith("rec-")&&!recName(t.desc)&&t.date>=x.from&&t.date<=(x.to||"9999")&&
+ (!x.cur&&!(x.cards||[]).length||!!x.cur&&!!t.fx&&t.fx.c==x.cur||(x.cards||[]).includes(t.card));
 function calc(list){const o={spent:0,inc:0,back:0,by:bare(),per:bare()};
  list.forEach(t=>{if(t.skip)return;const x=v(t);o.spent+=x;
   if(!t.inc){parts(t).forEach(([c,a])=>{o.by[c]=(o.by[c]||0)+a*pct(t.card)/100});o.per[t.card]=(o.per[t.card]||0)+x}
@@ -105,7 +122,7 @@ function impRule(){$("irule").innerHTML=ruleOpts(pct(canon($("card").value)||"My
 function renameCard(old,nv){crdMsg="";if(!nv||nv==old)return render();
  if(CL.some(c=>c!=old&&sameCard(c,nv))){crdMsg="That name is already used.";return render()}
  S.tx.forEach(t=>{if(t.card==old)t.card=nv});S.recur.forEach(r=>{if(!r.inc&&(r.card||"Recurring")==old)r.card=nv});
- if(S.cards[old]!=null){S.cards[nv]=S.cards[old];delete S.cards[old]}if(cardF==old)cardF=nv;if(S.defCard==old)S.defCard=nv;save();render()}
+ if(S.cards[old]!=null){S.cards[nv]=S.cards[old];delete S.cards[old]}if(cardF==old)cardF=nv;trips().forEach(y=>{if(y.cards)y.cards=y.cards.map(c=>c==old?nv:c)});if(S.defCard==old)S.defCard=nv;save();render()}
 function syncCats(){fixMaps();if(!Array.isArray(S.cats))S.cats=BASE.slice();ORDER=[...S.cats,"Other"];S.cats.forEach(c=>{if(S.hue[c]==null)S.hue[c]=(Object.keys(S.hue).length*41+150)%360});ORDER.forEach(c=>COL[c]=c=="Other"?"hsl(150 8% 55%)":`hsl(${S.hue[c]} 55% 46%)`)}
 syncCats();
 const $=id=>document.getElementById(id);
@@ -245,7 +262,7 @@ function add(list,card,ccy){const id=rid,have=bare(),alt=bare(),pend=S.tx.filter
    if(t){pend.splice(pend.indexOf(t),1);if(t.desc&&t.desc!=x.desc&&!t.note)t.note=t.desc.slice(0,500);if(t.cat=="Other")t.cat=guess(x.desc,x.hint);
     t.date=x.date;t.desc=x.desc;t.amt=x.amt;t.card=card;delete t.auto;if(x.fx)t.fx={c:x.fx.c,a:x.fx.a,r:x.amt/x.fx.a,m:1};else if(t.fx&&t.fx.a){t.fx.r=x.amt/t.fx.a;t.fx.m=1}nm++;return}}
   const t={id:uid(),at:Date.now(),date:x.date,desc:x.desc,amt:x.amt,card,cat:x.inc?"":guess(x.desc,x.hint)};
-  if(x.inc){t.inc=1;ni++}else{n++;if(x.fx)t.fx={c:x.fx.c,a:x.fx.a,r:x.amt/x.fx.a,m:1};else if(ccy&&ccy!=homeC()){t.fx={c:ccy,a:x.amt,r:0};t.src=id(x);t.amt=0}}S.tx.push(t)});
+  if(x.inc){t.inc=1;ni++}else{n++;if(x.fx)t.fx={c:x.fx.c,a:x.fx.a,r:x.amt/x.fx.a,m:1};else if(ccy&&ccy!=homeC()){t.fx={c:ccy,a:x.amt,r:0};t.src=id(x);t.amt=0}trips().forEach(y=>{if(tripFits(y,t))addTag(t,y.tag)})}S.tx.push(t)});
  save();return[n,ni,nm]}
 // Phone inbox (cloud.js listens; docs/backend.md): an item is short texts sent by a phone automation: amt, desc, card, date, or the
 // raw title and text of a payment notification, which are read here. Nothing is dropped: an item without a readable amount
@@ -297,7 +314,7 @@ function inboxRow(id,d){if(typeof d.say=="string"&&d.say&&!d.amt&&!d.desc){const
  if(fc&&fc!=homeC()&&fa){t.fx={c:fc,a:fa,r:0};t.amt=0}
  else if(!s("amt")&&!cur&&all)t.note=all.slice(0,500);
  return t}
-function inboxAdd(list){const ids=[];list.forEach(([id,d])=>{if(d&&(d.work||shiftOf(d)))return;const k="in-"+String(id).replace(/[^\w:.-]/g,"");if(!d||S.tx.some(t=>t.id==k))return;const t=inboxRow(k,d);S.tx.push(t);ids.push(k)});if(needRates())fillRates();return ids}
+function inboxAdd(list){const ids=[];list.forEach(([id,d])=>{if(d&&(d.work||shiftOf(d)))return;const k="in-"+String(id).replace(/[^\w:.-]/g,"");if(!d||S.tx.some(t=>t.id==k))return;const t=inboxRow(k,d);tagNew(t);S.tx.push(t);ids.push(k)});if(needRates())fillRates();return ids}
 // Work timer from the phone (2026-11-20): an item {work:"toggle", date:"yyyy-mm-dd", time:"HH:MM:SS"} (the phone clock when the button was pressed)
 // starts the timer at that moment, or stops the running one. Items are applied oldest first, so presses made while the app was closed replay in order.
 // S.work.done remembers the last items handled, so a second open device (or a retry) never toggles twice. Returns how many were applied.
@@ -431,6 +448,13 @@ function clean(o){const id=x=>String(x||"").replace(/[^\w:.-]/g,"")||uid();
  for(const k of["hue","cards"])if(o[k]&&typeof o[k]=="object")for(const c in o[k])o[k][c]=+o[k][c]||0;else delete o[k];
  if(!Array.isArray(o.cats)||o.cats.some(c=>typeof c!="string"))delete o.cats;
  if(!Array.isArray(o.catPick)||o.catPick.some(c=>typeof c!="string"))delete o.catPick;
+ if(Array.isArray(o.trips)){const seen=new Set();o.trips=o.trips.filter(x=>x&&typeof x=="object").map(x=>{const y={name:String(x.name||x.tag||"").slice(0,40),tag:tagOf(x.tag||x.name)};
+   for(const k of["from","to"])if(/^\d{4}-\d{2}-\d{2}$/.test(x[k]))y[k]=x[k];if(CCY[x.cur])y.cur=x.cur;
+   if(Array.isArray(x.cards)){const c=x.cards.filter(c=>typeof c=="string").map(c=>c.slice(0,200));if(c.length)y.cards=c}
+   if(x.cats&&typeof x.cats=="object"){const c=bare();for(const k in x.cats)if(+x.cats[k]>0)c[k]=+x.cats[k];if(Object.keys(c).length)y.cats=c}
+   return y}).filter(y=>y.tag&&!seen.has(y.tag)&&seen.add(y.tag));if(!o.trips.length)delete o.trips}else delete o.trips;
+ if(!(o.trips||[]).some(x=>x.tag==o.trip))delete o.trip;
+ if(o.hide&&typeof o.hide=="object"){const h=bare();for(const k in o.hide){const x=o.hide[k];if(x===1)h[k]=1;else if(Array.isArray(x)){const a=x.filter(c=>typeof c=="string");if(a.length)h[k]=a}}o.hide=h}else delete o.hide;
  for(const k of["rules","alias","icon"])if(o[k]&&typeof o[k]=="object")for(const c in o[k])o[k][c]=String(o[k][c]).slice(0,k=="icon"?8:1e4);else delete o[k];
  return Object.assign({tx:[],rules:{},cur:"₪"},own(o))}
 // Changing the home currency: offer to convert every saved amount (purchases, splits, recurring, budgets) at today's rate; undoable.
@@ -547,7 +571,7 @@ const mGlow=new Map();
 function glow(){const now=performance.now();for(const[id,t]of mGlow){if(now-t>1600){mGlow.delete(id);continue}const b=document.querySelector(`#rows [data-del="${CSS.escape(id)}"]`);if(b){const r=b.closest("tr");r.classList.add("new");r.style.animationDelay=-(now-t)+"ms"}}}
 // ---- Phone (2026-11-19): panels are pages, and + opens a sheet that slides up to add an expense or income. ----
 const PHONE=()=>!!(window.matchMedia&&matchMedia("(max-width:640px)").matches);
-const PTITLE={imp:"Import",crd:"Cards",rec:"Recurring",bud:"Budget",mer:"Merchants",acc:"Account",how:"How to",wrk:"Work"};
+const PTITLE={imp:"Import",crd:"Cards",rec:"Recurring",bud:"Budget",trp:"Trips",mer:"Merchants",acc:"Account",how:"How to",wrk:"Work"};
 let shKind="exp";
 function sheetKind(k){shKind=k;document.querySelectorAll("[data-kind]").forEach(b=>b.classList.toggle("on",b.dataset.kind==k));document.querySelector("#shform .shx").hidden=k=="inc";
  $("shdesc").placeholder=k=="inc"?"From (salary, gift, refund)":"Description (shop, what for)"}
@@ -573,7 +597,7 @@ function sheetSave(){const a=parseFloat(String($("shamt").value).replace(",","."
  const d=/^\d{4}-\d{2}-\d{2}$/.test($("shdate").value)?$("shdate").value:ymd(),tm=/^\d{2}:\d{2}$/.test($("shtime").value)?{time:$("shtime").value}:{},desc=$("shdesc").value.trim().slice(0,1e4),id=uid(),inc=shKind=="inc",bc=buyC(),hc=homeC();
  const x=inc?{id,at:Date.now(),date:d,...tm,desc,amt:a,inc:1,card:"",cat:""}:{id,at:Date.now(),date:d,...tm,desc,amt:a,card:$("shcard").value||"My card",cat:$("shcat").value||guess(desc)};
  if(bc!=hc){x.fx={c:bc,a,r:0};x.amt=0}
- S.tx.push(x);newTid=id;pushUndo("Added “"+(desc||(inc?"income":"expense")).slice(0,28)+"”",()=>{S.tx=S.tx.filter(t=>t.id!=id)});
+ tagNew(x);S.tx.push(x);newTid=id;pushUndo("Added “"+(desc||(inc?"income":"expense")).slice(0,28)+"”",()=>{S.tx=S.tx.filter(t=>t.id!=id)});
  pendingMonth=pk(d);q="";$("q").value="";if(cat&&(inc||x.cat!=cat))cat=null;
  if(MOTION())mGlow.set(id,performance.now());sheetClose();save();render();
  const b=document.querySelector(`#rows [data-del="${CSS.escape(id)}"]`);if(b)b.closest("tr").scrollIntoView({behavior:MOTION()?"smooth":"auto",block:"center"})}
@@ -596,7 +620,7 @@ let pendingMonth=null,focusTid=null,focusSp=null,newTid=null,lastM="";
 function addPurchase(inc){const id=uid(),d=ymd();
  dropEmpty();q="";$("q").value="";
  if(inc){S.tx.push({id,at:Date.now(),date:d,time:hm(),desc:"",amt:0,inc:1,card:"",cat:""});cardF="all";cat=null}
- else{const x={id,at:Date.now(),date:d,time:hm(),desc:"",amt:0,card:cardF!="all"?cardF:defCard(),cat:cat||"Other"};S.tx.push(x);
+ else{const x={id,at:Date.now(),date:d,time:hm(),desc:"",amt:0,card:cardF!="all"?cardF:defCard(),cat:cat||"Other"};tagNew(x);S.tx.push(x);
   if(buyC()!=homeC()){x.fx={c:buyC(),a:0,r:0};getRate(buyC(),homeC(),d).then(r=>{if(x.fx&&!x.fx.r){x.fx.r=r;if(S.tx.includes(x)){save();render()}}})}}
  pendingMonth=pk(d);focusTid=newTid=id;if(!["date","at"].includes(S.sk||"date")||S.sd=="asc")showAll=true;save();render()}
 function render(){$("sample").hidden=S.tx.length>0;
@@ -609,7 +633,8 @@ function render(){$("sample").hidden=S.tx.length>0;
  if(cardF!="all"&&!CL.includes(cardF))cardF="all";
  const rc=[...new Set(["Recurring",...CL])],copt=s=>rc.map(c=>`<option${c==s?" selected":""}>${esc(c)}</option>`).join("");
  // A panel that closes with nothing else opening fades up and away; switching straight to another panel swaps at once.
- ["imp","crd","rec","bud","mer","acc","how","wrk"].forEach(p=>{const el=$("p-"+p),off=panel!=p;if(!off){el.classList.remove("pout");el.hidden=false;return}
+ if(panel=="trp")trpDraw();
+ ["imp","crd","rec","bud","trp","mer","acc","how","wrk"].forEach(p=>{const el=$("p-"+p),off=panel!=p;if(!off){el.classList.remove("pout");el.hidden=false;return}
   if(el.hidden||el.classList.contains("pout"))return;
   if(MOTION()&&!panel&&!rp&&!PHONE()){el.classList.add("pout");setTimeout(()=>{if(panel!=p){el.hidden=true}el.classList.remove("pout")},200)}else el.hidden=true});workRender();
  document.querySelectorAll("[data-p]").forEach(b=>b.classList.toggle("on",b.dataset.p==panel));
@@ -641,27 +666,30 @@ function render(){$("sample").hidden=S.tx.length>0;
    el.innerHTML=months.length?`<div class="row" style="margin-top:10px">${sel("a",A)}<span class="sub">against</span>${sel("b",B)}</div>
    <div class="cmpt"><div class="cr hd"><span></span><span>${esc(sm(A))}</span><span>${esc(sm(B))}</span><span>Change</span></div>${names.sort((x,y)=>Math.abs((ka.by[y]||0)-(kb.by[y]||0))-Math.abs((ka.by[x]||0)-(kb.by[x]||0))||x.localeCompare(y)).map(n=>ro(n,ka.by[n]||0,kb.by[n]||0)).join("")}${ro("Total spent",ka.spent,kb.spent,"tot")}${ka.inc||kb.inc?ro("In",ka.inc,kb.inc):""}</div>
    <div class="trend">${tr.map(([x,s])=>`<button data-tm="${x}" class="${x==m?"sel":""}"><span>${esc(mname(x))}</span><span class="bar"><i style="width:${Math.max(0,s)/tm*100}%;background:var(--mute)"></i></span><span class="amt">${fmt(s)}</span></button>`).join("")}</div>`:`<span class="msg">No months yet.</span>`}}
- const base=repRows(m);
- const K=calc(base),ign=base.filter(t=>t.skip),tot=K.spent,per=K.per,by=K.by;
+ const all=repRows(m),hidR=showHid?[]:all.filter(hid),base=hidR.length?all.filter(t=>!hid(t)):all;
+ // Hidden tags leave the number, bars and list; the budget still compares against everything (tA, bA).
+ const K=calc(base),KA=hidR.length?calc(all):K,ign=base.filter(t=>t.skip),tot=K.spent,per=K.per,by=K.by,tA=KA.spent,bA=KA.by;
  // Budgets are monthly and cover all cards, so they show only with one month picked and no card filter.
  const B=S.budget&&S.budget.cats?S.budget:{total:0,cats:bare()},bOn=m.length==7&&cardF=="all",bc=bOn?B.cats:bare();
  let bl="";
  let bh="";
- if(bOn&&B.total>0){const left=B.total-tot,u=tot/B.total;bh=`<div class="bar hbar${u>1?" over":u>=.8?" mid":""}" aria-hidden="true"><i style="width:${Math.max(0,Math.min(1,u))*100}%"></i></div><div class="l${left<0?" over":""}" id="budline">${left<0?fmt(-left)+" over the "+fmt(B.total)+" budget":fmt(left)+" left of "+fmt(B.total)}</div>`}
- if(bOn){const ov=S.cats.filter(c=>bLvl(by[c]||0,B.cats[c])==2),nr=S.cats.filter(c=>bLvl(by[c]||0,B.cats[c])==1);
+ if(bOn&&B.total>0){const left=B.total-tA,u=tA/B.total;bh=`<div class="bar hbar${u>1?" over":u>=.8?" mid":""}" aria-hidden="true"><i style="width:${Math.max(0,Math.min(1,u))*100}%"></i></div><div class="l${left<0?" over":""}" id="budline">${left<0?fmt(-left)+" over the "+fmt(B.total)+" budget":fmt(left)+" left of "+fmt(B.total)}</div>`}
+ if(bOn){const ov=S.cats.filter(c=>bLvl(bA[c]||0,B.cats[c])==2),nr=S.cats.filter(c=>bLvl(bA[c]||0,B.cats[c])==1);
   if(ov.length||nr.length)bl+=`<div class="l" id="budalert">${ov.length?`<span class="over">Over budget: ${ov.map(esc).join(", ")}</span>`:""}${ov.length&&nr.length?" · ":""}${nr.length?"Near the limit (80%+): "+nr.map(esc).join(", "):""}</div>`}
- if(bOn&&bLvl(tot,B.total)==1)bl+=`<div class="l" id="totalalert">Near the limit (80%+): the whole budget</div>`;
- budNote(bOn,m,B,by,tot);
+ if(bOn&&bLvl(tA,B.total)==1)bl+=`<div class="l" id="totalalert">Near the limit (80%+): the whole budget</div>`;
+ budNote(bOn,m,B,bA,tA);
  {const cs=S.cats.reduce((a,c)=>a+(+B.cats[c]||0),0),el=$("budsum");el.hidden=!cs;if(cs)el.innerHTML=`Set in the categories: <b>${fmt(cs)}</b>`+(B.total>0?(B.total>=cs?` · <b>${fmt(B.total-cs)}</b> left of the ${fmt(B.total)} total`:` · <b class="over">${fmt(cs-B.total)}</b> more than the ${fmt(B.total)} total`):"")}
  if(document.activeElement!=$("btotal"))$("btotal").value=B.total||"";if(document.activeElement!=$("mstart"))$("mstart").value=S.mstart||"";
  {const ks=Object.keys(S.rules).sort((x,y)=>x.localeCompare(y)),co=[...S.cats,"Other"];
   $("merlist").innerHTML=ks.map(k=>{const c=S.rules[k],os=co.includes(c)?co:[...co,c];return `<div class="row"><span dir="auto" style="width:170px">${esc(k)}</span><select data-mk="${esc(k)}" aria-label="Category for ${esc(k)}">${os.map(o=>`<option value="${esc(o)}"${o==c?" selected":""}>${esc(o)}</option>`).join("")}</select><button class="x" data-delmk="${esc(k)}" aria-label="Forget ${esc(k)}">✕</button></div>`}).join("")||`<span class="msg">None yet. They are learned when you change a purchase's category.</span>`}
  $("budlist").innerHTML=S.cats.map((c,i)=>`<label class="row"><span dir="auto" style="width:150px">${esc(c)}</span><input data-bi="${i}" type="number" min="0" step="1" value="${B.cats[c]||""}" placeholder="No budget" style="width:120px" aria-label="Budget for ${esc(c)}"></label>`).join("");
- const P=cardF=="all"?per:calc(S.tx.filter(t=>m=="all"||pk(t.date).startsWith(m))).per,shown=Object.keys(P).concat(cardF!="all"&&!(cardF in P)?[cardF]:[]).sort((a,b)=>(P[b]||0)-(P[a]||0)||a.localeCompare(b)),one=cardF!="all"?rl(pct(cardF)):shown.length==1?rl(pct(shown[0])):"";
- {const el=$("trip"),bc2=buyC(),hc=homeC();el.hidden=bc2==hc;
+ const P=cardF=="all"?per:calc(S.tx.filter(t=>(m=="all"||pk(t.date).startsWith(m))&&(showHid||!hid(t)))).per,shown=Object.keys(P).concat(cardF!="all"&&!(cardF in P)?[cardF]:[]).sort((a,b)=>(P[b]||0)-(P[a]||0)||a.localeCompare(b)),one=cardF!="all"?rl(pct(cardF)):shown.length==1?rl(pct(shown[0])):"";
+ {const el=$("trip"),bc2=buyC(),hc=homeC(),ct=curTrip();el.hidden=bc2==hc&&!ct;
+  // The current trip (tap: its page), then the currency purchases are entered in.
+  const th=ct?`<button class="lnk" data-trip="${esc(ct.tag)}">✈ <b dir="auto">${esc(ct.name)}</b> · #${esc(ct.tag)} · ${fmt(calc(S.tx.filter(t=>tags(t).includes(ct.tag))).spent)} so far ›</button>`:"";
   if(bc2!=hc){let fa=0,ha=0;for(const t of base)if(!t.skip&&!t.inc&&t.fx&&t.fx.c==bc2){const x=v(t);ha+=x;fa+=t.amt?t.fx.a*x/t.amt:0}
-   el.innerHTML=`✈ Buying in <b>${bc2}</b>`+(fa||ha?` · <b>${fmtc(fa,bc2)}</b> spent · ${fmt(ha)}`:" · nothing spent yet")}}
- $("big").innerHTML=`<div><div class="n">${fmt(tot)}</div><div class="l">spent${one?" · "+one:""}${K.back?" · after "+fmt(K.back)+" paid back":""}</div>${bh}${bl}</div>`+
+   el.innerHTML=th+(th?"<br>":"✈ ")+`Buying in <b>${bc2}</b>`+(fa||ha?` · <b>${fmtc(fa,bc2)}</b> spent · ${fmt(ha)}`:" · nothing spent yet")}else el.innerHTML=th}
+ $("big").innerHTML=`<div><div class="n">${fmt(tot)}</div><div class="l">spent${one?" · "+one:""}${K.back?" · after "+fmt(K.back)+" paid back":""}</div>${hidR.length?`<div class="l" id="hidl">+ ${fmt(calc(hidR).spent)} not shown (${[...new Set(hidR.flatMap(t=>tags(t).filter(hv)))].map(g=>"#"+esc(g)).join(", ")}) · <button class="lnk" id="hidshow">Show</button></div>`:showHid&&all.some(hid)?`<div class="l" id="hidl">Showing hidden tags · <button class="lnk" id="hidshow">Hide them</button></div>`:""}${bh}${bl}</div>`+
   (shown.length>1?shown.map(c=>`<button class="cd${cardF==c?" on":""}" data-card="${esc(c)}" aria-pressed="${cardF==c}"><span class="m">${fmt(P[c]||0)}</span><span class="l" dir="auto">${esc(c)}${rl(pct(c))?" · "+rl(pct(c)):""}</span></button>`).join(""):"")+(ign.length?`<div class="l">Not counting ${ign.length} ignored (${fmt(ign.reduce((a,t)=>a+v(t),0))})</div>`:"");
  const mx=Math.max(1,...Object.values(by));
  // Bars (S.barMode): by amount (every bar against the largest category) or by budget (a bar with a budget fills toward it, one without stays empty).
@@ -669,7 +697,7 @@ function render(){$("sample").hidden=S.tx.length>0;
  // "Bars: budget" only means something when a category has a budget, so the button shows only then (and not in Compare or Edit).
  const hasCB=S.cats.some(c=>bc[c]>0),bm=S.barMode=="budget"&&hasCB;$("bmb").textContent=bm?"Bars: budget":"Bars: amount";$("bmb").hidden=!hasCB||cmp||catAll;
  $("cats").hidden=cmp;document.querySelectorAll("[data-cs]").forEach(b=>b.hidden=cmp);$("catall").hidden=cmp;
- const bw=(c,x)=>{const b=bc[c]>0?bc[c]:0,r=b?x/b:0;return `<span class="bw${r>1?" over":""}" data-c="${esc(c)}"><span class="bar"><i style="width:${Math.max(0,Math.min(1,bm?r:x/mx))*100}%;background:${r>1?"var(--bad)":r>=.8?"var(--warn)":COL[c]||"var(--mute)"}"></i></span><span class="amt">${fmt(x)}${b?`<small class="c">of ${fmt(b)}</small>`:""}</span></span>`};
+ const bw=(c,x)=>{const b=bc[c]>0?bc[c]:0,r=b?(bA[c]||0)/b:0;return `<span class="bw${r>1?" over":""}" data-c="${esc(c)}"><span class="bar"><i style="width:${Math.max(0,Math.min(1,bm?r:x/mx))*100}%;background:${r>1?"var(--bad)":r>=.8?"var(--warn)":COL[c]||"var(--mute)"}"></i></span><span class="amt">${fmt(x)}${b?`<small class="c">of ${fmt(b)}</small>`:""}</span></span>`};
  const ord=S.cats.map((_,i)=>i);if(S.catSort!="manual")ord.sort((a,b)=>(by[S.cats[b]]||0)-(by[S.cats[a]]||0));
  // Main screen: only the picked categories (S.catPick, saved and synced), or the 4 biggest of the period when none were picked,
  // in the order above (by size or the user's own). "All categories · Edit" opens every row with its editing controls and the ☆ to pick.
@@ -685,8 +713,9 @@ function render(){$("sample").hidden=S.tx.length>0;
  $("chip").innerHTML=cat?`<button id="clearcat">${ic(cat)}${esc(cat)} ✕</button>`:"";
  const sk=S.sk||"date",sd=S.sd=="asc"?1:-1,val=t=>sk=="amt"?(t.inc?t.amt:v(t)):sk=="at"?ins(t):sk=="date"?t.date+(t.time||""):String(t[sk]||"").toLowerCase();
  const qw=q.toLowerCase().split(/\s+/).filter(Boolean),hit=t=>{const s=[t.desc,t.note,catLabel(t),t.card,t.amt].join("\n").toLowerCase(),tg=tags(t);return qw.every(w=>w[0]=="#"&&w.length>1?tg.includes(w.slice(1)):s.includes(w))};
- const found=base.filter(t=>(!cat||has(t,cat))&&hit(t));FOUND=found;
- {const ts=tagSums(base),el=$("tags");el.hidden=!ts.length;el.innerHTML=ts.map(([g,s])=>`<button data-tag="${esc(g)}"${q.trim().toLowerCase()=="#"+g?' class="on"':""}>#${esc(g)} <span class="sub">${fmt(s)}</span></button>`).join("")}
+ // Searching for a hidden tag still finds its rows.
+ const found=(qw.some(w=>w[0]=="#"&&hv(w.slice(1)))?all:base).filter(t=>(!cat||has(t,cat))&&hit(t));FOUND=found;
+ {const ts=tagSums(all),el=$("tags");el.hidden=!ts.length&&!trips().length;el.innerHTML=ts.map(([g,s])=>{const h=hv(g)===1;return `<span class="tg${h?" off":""}"><button data-tag="${esc(g)}"${q.trim().toLowerCase()=="#"+g?' class="on"':""}>#${esc(g)} <span class="sub">${fmt(s)}</span></button><button class="eye" data-hide="${esc(g)}" aria-pressed="${h}" title="${h?"Show":"Hide"} on the main screen" aria-label="${h?"Show":"Hide"} #${esc(g)} on the main screen">${h?"⊘":"👁"}</button></span>`}).join("")+`<button data-p="trp">Trips &amp; tags…</button>`}
  $("found").hidden=!qw.length;if(qw.length)$("found").textContent=`${found.length} found, ${fmt(calc(found).spent)}`;
  const list=found.sort((a,b)=>{const x=val(a),y=val(b),c=typeof x=="number"?x-y:x.localeCompare(y);return (c*sd)||b.date.localeCompare(a.date)});
  // Drawing thousands of rows takes seconds, so at most `cap` are drawn (100 more per press); a new row being typed into is always drawn.
@@ -711,13 +740,60 @@ function render(){$("sample").hidden=S.tx.length>0;
  motion(tot);
  // Phone: a panel is a page of its own (body.pg hides the main screen, a Back bar names it). The bottom bar marks where you are.
  {const tab=rp?"":panel=="wrk"||panel=="acc"?panel:panel?"":"home";document.querySelectorAll("[data-tab]").forEach(b=>b.classList.toggle("on",b.dataset.tab==tab));$("fab").hidden=tab!="home";
-  document.body.classList.toggle("pg",!!panel&&!rp);$("pgtitle").textContent=rp?"Report":panel?PTITLE[panel]||"":"";navSync()}
+  document.body.classList.toggle("pg",!!panel&&!rp);$("pgtitle").textContent=rp?"Report":panel=="trp"&&trpEd?(trpEd=="new"?"New trip":"Edit trip"):panel=="trp"&&curOpen()?"✈ "+curOpen().name:panel?PTITLE[panel]||"":"";navSync()}
  if(fs){const el=document.querySelector(fs);if(el&&el!==document.activeElement)el.focus()}
  if(focusCat!=null){const el=document.querySelector(`[data-ren="${focusCat}"]`);if(el){el.focus();el.select()}focusCat=null}
  if(focusSp){const el=document.querySelector(`[data-sp="${focusSp[0]}"][data-i="${focusSp[1]}"][data-f="amt"]`);if(el)el.focus();focusSp=null}
  // A new expense: its row glows and the page glides to it before the cursor goes in.
  if(focusTid){const el=document.querySelector(`[data-tid="${focusTid}"][data-f="desc"]`);if(el){if(MOTION()){mGlow.set(focusTid,performance.now());glow();el.scrollIntoView({behavior:"smooth",block:"center"});el.focus({preventScroll:true})}else el.focus()}focusTid=null}
 }
+// Trips page (More → Trips, or the tag chips): the trips, which one is current, what the main screen hides; a trip's own page.
+// The form is static markup (index.html #trpform), filled once when it opens, so a redraw (sync, rates) never wipes what is typed.
+const tday=d=>new Date(d+"T12:00").toLocaleDateString("en-GB",{day:"numeric",month:"short"}),tdates=x=>x.from?(x.to?tday(x.from)+(x.to!=x.from?" – "+tday(x.to):""):"from "+tday(x.from)):"";
+const curOpen=()=>trips().find(y=>y.tag==trpOpen)||null,tagRows=g=>S.tx.filter(t=>tags(t).includes(g));
+// A trip with a start date but no end ends today when it stops being current, so statements imported later tag its days and nothing after.
+function tripCur(x,quiet){const was=curTrip(),d=ymd();if(was&&(!x||x.tag!=was.tag)){if(was.from&&!was.to)was.to=d>was.from?d:was.from;if(was.cur&&S.buy==was.cur&&!(x&&x.cur))delete S.buy}
+ if(x){S.trip=x.tag;if(x.cur)S.buy=x.cur}else delete S.trip;if(!quiet){save();render()}}
+function trpDraw(){const el=$("trplist");el.hidden=!!trpEd;$("trpform").hidden=!trpEd;if(trpEd)return;
+ const x=curOpen(),tr=(l,r,extra)=>`<div class="trow"><span dir="auto">${l}</span><b>${r}</b>${extra||""}</div>`,
+  bar=(n,b,c,mx)=>{const r=b?n/b:0;return `<div class="bar"><i style="width:${Math.max(0,Math.min(1,b?r:n/mx))*100}%;background:${r>1?"var(--bad)":r>=.8?"var(--warn)":c}"></i></div>`};
+ if(x){const rows=tagRows(x.tag),K=calc(rows),bc=x.cats||bare(),bt=Object.keys(bc).filter(c=>S.cats.includes(c)).reduce((a,c)=>a+bc[c],0),mx=Math.max(1,...Object.values(K.by)),
+   fa=x.cur?rows.filter(t=>!t.skip&&!t.inc&&t.fx&&t.fx.c==x.cur).reduce((a,t)=>a+(t.amt?t.fx.a*v(t)/t.amt:0),0):0,
+   cs=[...new Set([...Object.keys(K.by),...Object.keys(bc).filter(c=>S.cats.includes(c))])].sort((a,b)=>(K.by[b]||0)-(K.by[a]||0)||a.localeCompare(b));
+  el.innerHTML=`<div class="row thead"><button data-tback>‹ Trips</button><b dir="auto">✈ ${esc(x.name)}</b></div><div class="sum tsum"><div class="big"><div><div class="n">${fmt(K.spent)}</div><div class="l">#${esc(x.tag)}${x.from?" · "+tdates(x):""}${fa?" · "+fmtc(fa,x.cur)+" paid in "+x.cur:""}</div>${bt?`<div class="bar hbar${K.spent>bt?" over":K.spent>=.8*bt?" mid":""}"><i style="width:${Math.min(1,Math.max(0,K.spent/bt))*100}%"></i></div>`+`<div class="l">${fmt(K.spent)} of ${fmt(bt)} trip budget</div>`:""}</div></div></div>
+  <div class="tcol"><div><h3>By category</h3>${cs.map(c=>tr(ic(c)+esc(c),`<span class="${bc[c]&&(K.by[c]||0)>bc[c]?"over":""}">${fmt(K.by[c]||0)}${bc[c]?" of "+fmt(bc[c]):""}</span>`,bar(K.by[c]||0,bc[c],COL[c]||"var(--mute)",mx))).join("")||`<span class="msg">Nothing tagged #${esc(x.tag)} yet.</span>`}
+  ${Object.keys(K.per).length?"<h3>By card</h3>"+Object.keys(K.per).sort((a,b)=>K.per[b]-K.per[a]).map(c=>tr(esc(c)+(rl(pct(c))?" · "+rl(pct(c)):""),fmt(K.per[c]))).join(""):""}</div>
+  <div><h3>Purchases (${rows.length})</h3>${rows.slice().sort((a,b)=>(b.date+(b.time||"")).localeCompare(a.date+(a.time||""))).map(t=>tr(esc(t.desc||"—")+`<small>${tday(t.date)} · ${esc(t.inc&&!t.cat?"Income":catLabel(t))}${t.fx?" · "+fmtc(t.fx.a,t.fx.c):""}${t.skip?" · ignored":""}</small>`,fmt(t.inc?t.amt:v(t)))).join("")}</div></div>
+  <div class="row"><button data-tedit="${esc(x.tag)}">Edit trip</button><button class="pri" data-trep="${esc(x.tag)}">Report</button><button class="danger" data-tdel="${esc(x.tag)}">Delete trip</button></div>`;return}
+ const tg=[...new Set([...trips().map(y=>y.tag),...S.tx.flatMap(tags)])].sort((a,b)=>a.localeCompare(b));
+ el.innerHTML=(trips().map(y=>`<div class="tcard"><button class="tbtn" data-topen="${esc(y.tag)}"><b dir="auto">✈ ${esc(y.name)}</b>${S.trip==y.tag?'<span class="tcur">Current</span>':""}<small>#${esc(y.tag)}${y.cur?" · "+y.cur:""}${y.from?" · "+tdates(y):""}</small></button><b>${fmt(calc(tagRows(y.tag)).spent)}</b>
+  <label class="row tsw"><input type="checkbox" data-tcur="${esc(y.tag)}"${S.trip==y.tag?" checked":""}> Tag new purchases #${esc(y.tag)}</label></div>`).join("")||`<div class="sub">No trips yet. While a trip is current, every purchase you add gets its #tag.</div>`)+
+  `<div class="row"><button class="pri" id="tnew">+ New trip</button></div>`+
+  (tg.length?`<h3>Show on the main screen</h3><div class="sub">A hidden tag leaves the main screen's number, bars and list. The budget, reports and trip pages still count it.</div>`+tg.map(g=>{const rs=tagRows(g),cs=[...new Set(rs.filter(t=>!t.inc).map(t=>t.cat))].sort((a,b)=>a.localeCompare(b)),h=hv(g);
+   return `<label class="row thide"><input type="checkbox" data-hshow="${esc(g)}"${h===1?"":" checked"}><b dir="auto">#${esc(g)}</b><span class="sub">${fmt(calc(rs).spent)}</span></label>`+(h===1||cs.length<2?"":cs.map(c=>`<label class="row thc"><input type="checkbox" data-hg="${esc(g)}" data-hc="${esc(c)}"${Array.isArray(h)&&h.includes(c)?"":" checked"}> ${ic(c)}${esc(c)}</label>`).join(""))}).join(""):"")}
+function trpForm(tag){const x=trips().find(y=>y.tag==tag)||{};trpEd=tag||"new";$("tmsg").textContent="";
+ $("tname").value=x.name||"";$("ttag").textContent=x.tag?"#"+x.tag+" (the tag stays when the name changes)":"";$("tfrom").value=x.from||"";$("tto").value=x.to||"";
+ $("tcur").innerHTML=curOpts(x.cur||homeC());
+ $("tcards").innerHTML=CL.filter(c=>c!="Recurring").map(c=>`<label class="row"><input type="checkbox" data-tcd="${esc(c)}"${(x.cards||[]).includes(c)?" checked":""}> <span dir="auto">${esc(c)}</span></label>`).join("");
+ $("tbud").innerHTML=S.cats.map((c,i)=>`<label class="row"><span dir="auto" style="width:150px">${ic(c)}${esc(c)}</span><input data-tb="${i}" type="number" min="0" step="1" value="${(x.cats||{})[c]||""}" placeholder="No budget" style="width:120px" aria-label="Trip budget for ${esc(c)}"></label>`).join("");
+ render();window.scrollTo(0,0);if(!PHONE())$("tname").focus()}
+function trpSave(){const name=$("tname").value.trim().slice(0,40),old=trpEd=="new"?null:trips().find(y=>y.tag==trpEd),tag=old?old.tag:tagOf(name),m=$("tmsg");
+ if(!tag){m.textContent="Enter a name.";return}
+ if(!old&&trips().some(y=>y.tag==tag)){m.textContent="There is already a trip #"+tag+".";return}
+ const d=e=>/^\d{4}-\d{2}-\d{2}$/.test($(e).value)?$(e).value:"";let from=d("tfrom"),to=d("tto");if(!from&&to)from=to;if(from&&to&&to<from)[from,to]=[to,from];
+ const x={name:name||tag,tag},c=$("tcur").value;if(from)x.from=from;if(to)x.to=to;if(CCY[c]&&c!=homeC())x.cur=c;
+ const cds=[...document.querySelectorAll("[data-tcd]:checked")].map(e=>e.dataset.tcd);if(cds.length)x.cards=cds;
+ const cb=bare();document.querySelectorAll("[data-tb]").forEach(e=>{const n=Math.max(0,parseFloat(e.value)||0),k=S.cats[+e.dataset.tb];if(n&&k!=null)cb[k]=n});if(Object.keys(cb).length)x.cats=cb;
+ const snap=JSON.stringify({trips:trips(),trip:S.trip||null,buy:S.buy||null}),notes=[];
+ if(!Array.isArray(S.trips))S.trips=[];if(old)S.trips[S.trips.indexOf(old)]=x;else S.trips.push(x);
+ // Purchases already saved inside the dates get the tag now.
+ S.tx.forEach(t=>{if(tripFits(x,t)&&!tags(t).includes(tag)){notes.push([t.id,t.note]);addTag(t,tag)}});
+ const today=ymd();if(!old&&(!from||from<=today&&today<=(to||"9999")))tripCur(x,1);
+ else if(S.trip==tag){const was=old&&old.cur;if(x.cur)S.buy=x.cur;else if(was&&S.buy==was)delete S.buy}
+ pushUndo((old?"Changed":"Added")+" trip “"+x.name.slice(0,28)+"”"+(notes.length?", tagged "+notes.length+" saved purchase"+(notes.length==1?"":"s"):""),()=>{const o=JSON.parse(snap);S.trips=o.trips;
+  if(o.trip)S.trip=o.trip;else delete S.trip;if(o.buy)S.buy=o.buy;else delete S.buy;notes.forEach(([id,n])=>{const t=S.tx.find(y=>y.id==id);if(t){if(n==null)delete t.note;else t.note=n}})});
+ trpEd=null;trpOpen=tag;save();render();window.scrollTo(0,0)}
+$("trpform").addEventListener("submit",e=>{e.preventDefault();trpSave()});
 // Report (view only, not saved). All numbers come from calc() and v(); ignored rows only appear in the list when asked for.
 function repRows(m){return S.tx.filter(t=>(m=="all"||pk(t.date).startsWith(m))&&(cardF=="all"||t.card==cardF))}
 const sec=(t,b)=>`<h3>${esc(t)}</h3>${b}`;
@@ -831,6 +907,7 @@ function renameCat(i,nv){nv=nv.trim();const old=S.cats[i];catMsg="";
  for(const k in S.rules)if(S.rules[k]==old)S.rules[k]=nv;
  for(const b of BASE)if((S.alias[b]||b)==old)S.alias[b]=nv;
  if(Array.isArray(S.catPick))S.catPick=S.catPick.map(x=>x==old?nv:x);
+ trips().forEach(y=>{if(y.cats&&y.cats[old]!=null){y.cats[nv]=y.cats[old];delete y.cats[old]}});if(S.hide)for(const g in S.hide)if(Array.isArray(S.hide[g]))S.hide[g]=S.hide[g].map(x=>x==old?nv:x);
  if(cat==old)cat=nv;save();render()}
 // A merchant's category was chosen: remember it and re-sort every purchase from that merchant.
 function learn(k,c){S.rules[k]=c;S.tx.forEach(y=>{if(!y.inc&&key(y.desc)==k)y.cat=c})}
@@ -890,9 +967,9 @@ if(t.id=="cadd"){const n=$("cname").value.trim().slice(0,200);if(!n)return $("cn
  if(t.id=="catreset"){const was=S.catPick;delete S.catPick;pushUndo("Back to the 4 biggest categories",()=>{S.catPick=was});save();render();return}
  if(t.id=="bmb"){if(S.barMode=="budget")delete S.barMode;else S.barMode="budget";save();render()}
  if(t.dataset.how){HOW=t.dataset.how;render();return}
- if(t.dataset.p){panel=panel==t.dataset.p?null:t.dataset.p;render();return}
+ if(t.dataset.p){panel=panel==t.dataset.p?null:t.dataset.p;trpOpen=trpEd=null;render();window.scrollTo(0,0);return}
  {const tb=t.closest&&t.closest("[data-tab]");if(tb){const k=tb.dataset.tab;rp=false;panel=k=="home"?null:k;render();window.scrollTo(0,0);return}}
- if(t.id=="pgback"){if(rp)rp=false;else panel=null;render();window.scrollTo(0,0);return}
+ if(t.id=="pgback"){if(rp)rp=false;else if(panel=="trp"&&(trpEd||trpOpen)){if(trpEd)trpEd=null;else trpOpen=null}else panel=null;render();window.scrollTo(0,0);return}
  if(t.closest&&t.closest("#fab")){sheetOpen();return}
  if(t.closest&&t.closest("[data-shclose]")){sheetClose();return}
  {const kb=t.closest&&t.closest("[data-kind]");if(kb){sheetKind(kb.dataset.kind);return}}
@@ -925,12 +1002,24 @@ if(t.id=="cadd"){const n=$("cname").value.trim().slice(0,200);if(!n)return $("cn
  if(t.dataset.delmk){const k=t.dataset.delmk,old=S.rules[k];if(old!=null){delete S.rules[k];pushUndo("Forgot merchant “"+k+"”",()=>{S.rules[k]=old});save();render()}}
  if(t.dataset.spdel){const x=S.tx.find(y=>y.id==t.dataset.spdel),i=+t.dataset.i,p=x&&sp(x)[i];
   if(p){x.split.splice(i,1);if(!x.split.length)delete x.split;pushUndo("Removed a split part",()=>{const y=S.tx.find(z=>z.id==x.id);if(y&&!y.inc)(y.split=sp(y)).splice(Math.min(i,y.split.length),0,p)});save();render()}}
+ if(t.dataset.hide!=null){const g=t.dataset.hide,H=S.hide=Object.assign(bare(),S.hide);if(H[g]===1)delete H[g];else H[g]=1;save();render();return}
+ if(t.id=="hidshow"){showHid=!showHid;render();return}
+ {const tl=t.closest&&t.closest("[data-trip],[data-topen]");if(tl){panel="trp";trpOpen=tl.dataset.trip||tl.dataset.topen;trpEd=null;rp=false;render();window.scrollTo(0,0);return}}
+ if(t.dataset.tback!=null){trpOpen=null;render();return}
+ if(t.id=="tnew"||t.dataset.tedit){trpForm(t.dataset.tedit||"");return}
+ if(t.id=="tcancel"){trpEd=null;$("tmsg").textContent="";render();return}
+ if(t.dataset.trep){q="#"+t.dataset.trep;$("q").value=q;cardF="all";cat=null;$("month").value="all";rpT="sel";rpM=null;rp=true;render();window.scrollTo(0,0);return}
+ if(t.dataset.tdel){const i=trips().findIndex(y=>y.tag==t.dataset.tdel);if(i<0)return;const it=S.trips[i],wc=S.trip==it.tag,bw=S.buy;if(wc)tripCur(null);S.trips.splice(i,1);trpOpen=null;
+  pushUndo("Deleted trip “"+it.name.slice(0,28)+"” (its purchases keep #"+it.tag+")",()=>{S.trips.splice(Math.min(i,S.trips.length),0,it);if(wc){S.trip=it.tag;if(bw)S.buy=bw}});save();render();return}
  {const tg=t.closest&&t.closest("[data-tag]");if(tg){q=q.trim().toLowerCase()=="#"+tg.dataset.tag?"":"#"+tg.dataset.tag;$("q").value=q;render();return}}
  if(t.id=="undo")doUndo();
  if(t.id=="sortd"){S.sd=(S.sd||"desc")=="asc"?"desc":"asc";save();render()}});
 document.addEventListener("change",e=>{const t=e.target;
  if(t.tagName=="SELECT"&&t.value=="__add"){const o=[...t.options].find(o=>o.defaultSelected);t.value=o?o.value:homeC();return addCur(t)}
  if(t.dataset.wc||t.dataset.wf||t.id=="whol")return wChange(t);
+ if(t.dataset.tcur!=null){const x=trips().find(y=>y.tag==t.dataset.tcur);if(x)tripCur(t.checked?x:null);else render();return}
+ if(t.dataset.hshow!=null){const g=t.dataset.hshow,H=S.hide=Object.assign(bare(),S.hide);if(t.checked)delete H[g];else H[g]=1;save();render();return}
+ if(t.dataset.hg!=null){const g=t.dataset.hg,c=t.dataset.hc,H=S.hide=Object.assign(bare(),S.hide),a=Array.isArray(H[g])?H[g].filter(x=>x!=c):[];if(!t.checked)a.push(c);if(a.length)H[g]=a;else delete H[g];save();render();return}
  if(t.dataset.skip){const x=S.tx.find(y=>y.id==t.dataset.skip);if(x){if(t.checked)x.skip=1;else delete x.skip;save();render()}}
  else if(t.dataset.tid){const x=S.tx.find(y=>y.id==t.dataset.tid),f=t.dataset.f;
   if(x&&f=="ccy"){const c=t.value;return setFx(x,c,x.fx?x.fx.a:x.amt).then(()=>{save();render()})}

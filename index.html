@@ -21,7 +21,7 @@
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap" rel="stylesheet" crossorigin>
-<link rel="stylesheet" href="style.css?v=723237ad63">
+<link rel="stylesheet" href="style.css?v=0bd94ad298">
 </head>
 <body>
 <main>
@@ -46,6 +46,7 @@
     <button data-p="crd">Cards</button>
     <button data-p="rec">Recurring</button>
     <button data-p="bud">Budget</button>
+    <button data-p="trp">Trips</button>
     <button id="repb">Report</button>
     <button data-p="mer">Merchants</button>
     <button data-p="acc" id="accbtn">Account</button>
@@ -86,7 +87,7 @@
 
 <div class="panel" id="p-how" hidden><div class="grid">
   <div class="how-tabs" role="group" aria-label="Help topics">
-    <button data-how="exp">Expenses</button><button data-how="inc">Income</button><button data-how="cat">Categories</button><button data-how="crd">Cards</button><button data-how="bud">Budget</button><button data-how="rec">Recurring</button><button data-how="imp">Import</button><button data-how="cur">Currencies</button><button data-how="rep">Report</button><button data-how="mer">Merchants</button><button data-how="wrk">Work</button><button data-how="phn">On the phone</button><button data-how="lnk">Links</button><button data-how="acc">Account and phone</button>
+    <button data-how="exp">Expenses</button><button data-how="inc">Income</button><button data-how="cat">Categories</button><button data-how="crd">Cards</button><button data-how="bud">Budget</button><button data-how="rec">Recurring</button><button data-how="imp">Import</button><button data-how="cur">Currencies</button><button data-how="trp">Trips and tags</button><button data-how="rep">Report</button><button data-how="mer">Merchants</button><button data-how="wrk">Work</button><button data-how="phn">On the phone</button><button data-how="lnk">Links</button><button data-how="acc">Account and phone</button>
   </div>
   <div class="how" data-h="exp" hidden>
    <h4>Add an expense</h4><p>Press “+ Add expense” above the list and fill in the row.</p>
@@ -144,6 +145,13 @@
    <h4>Where rates come from</h4><p>The European Central Bank, for the purchase date. Offline, the last known rate is used, or type your own.</p>
    <h4>Matching your card</h4><p>Edit the amount at the top of the row to your card's real charge; the rate adjusts.</p>
    <h4>From the phone</h4><p>A plain amount uses “Buying in”. A notification that names a currency (€50) is saved in it.</p>
+  </div>
+  <div class="how" data-h="trp" hidden>
+   <h4>Tags</h4><p>Type #word in a purchase's note (#gifts). Each tag gets a button above the list with its total; tap it to see only those purchases.</p>
+   <h4>A trip</h4><p>More → Trips → + New trip. While a trip is current, every purchase you add (here, the + sheet or the phone) gets its #tag, in the trip's currency.</p>
+   <h4>Why dates</h4><p>Optional. Statement rows imported later that fall inside the dates get the tag too, if they were paid in the trip's currency or on the cards you tick. Recurring bills never do. A trip with no end date ends when you switch it off.</p>
+   <h4>Hide from the main screen</h4><p>Tap 👁 next to a tag, or untick it (or some of its categories) in Trips. The main screen's number, bars and list leave it out; “Show” brings it back for a moment. Your budget, reports and the trip's page still count everything.</p>
+   <h4>A trip's page</h4><p>Tap the trip strip or the trip in Trips: its total, its own budget per category, totals by card, its purchases and a report.</p>
   </div>
   <div class="how" data-h="rep" hidden>
    <h4>The report</h4><p>More → Report shows Spent, Income and Left over, then breakdowns by category, card, tag and merchant.</p>
@@ -208,6 +216,19 @@
   <div id="budsum" class="budsum" role="status"></div>
 </div></div>
 
+<div class="panel" id="p-trp" hidden><div class="grid">
+  <div id="trplist" class="grid"></div>
+  <form id="trpform" class="grid" hidden novalidate>
+    <label class="grid"><b>Name</b><input id="tname" dir="auto" maxlength="40" placeholder="Milan" autocomplete="off"><span class="sub" id="ttag"></span></label>
+    <div class="row"><label class="grid"><b>From (optional)</b><input id="tfrom" type="date"></label><label class="grid"><b>To</b><input id="tto" type="date"></label></div>
+    <label class="grid"><b>Paying in</b><select id="tcur" aria-label="Currency you pay in on this trip"></select></label>
+    <div class="sub">While the trip is current, purchases you add get its #tag and are entered in this currency. With dates, statement rows imported later that fall inside them get the tag too, if they were paid in this currency or on the cards ticked here (any row when neither is set). Recurring bills never get it.</div>
+    <div class="row" id="tcards"></div>
+    <b>Trip budget (optional)</b><div class="grid" id="tbud"></div>
+    <div class="row"><button type="button" id="tcancel">Cancel</button><button class="pri">Save trip</button><span class="msg" id="tmsg" role="status"></span></div>
+  </form>
+</div></div>
+
 <div class="panel" id="p-mer" hidden><div class="grid">
   <div>Merchants the app has learned. Change a category here to re-sort every purchase from that merchant.</div>
   <div class="grid" id="merlist"></div>
@@ -261,7 +282,7 @@
  </form>
 </div>
 <div class="toast top" id="upd" hidden role="status"><span>Update available</span><button id="updgo">Reload</button></div>
-<script src="app.js?v=723237ad63"></script>
-<script src="cloud.js?v=723237ad63"></script>
+<script src="app.js?v=0bd94ad298"></script>
+<script src="cloud.js?v=0bd94ad298"></script>
 </body>
 </html>
