@@ -338,3 +338,11 @@ The user confirmed on 2026-11-16 that the live site signs in and saves under the
 - **Fixed (this commit):** all of those (details in `docs/spec.md`, "Audit fixes"). Decisions: the small currency box replaces the "Paid in" line whenever the purchase is in the home currency and Buying in is the home currency (the user's wording: "the default currency set", not shekels); default card = ★, else the card of the latest purchase, else the first card by name. /code-review (xhigh) found 7 more (new row vanishing past 100 rows, a Cards-panel card ignored by the default, count off by one, same-day ties, month after Delete all + Undo, spec not updated, 3-digit years): all fixed and tested.
 - **Not done (user's choice):** Firebase console settings (password policy, invite code length, email enumeration protection).
 - **Checked:** 65 tests, `failures: 0`; in the pane: desktop and phone rows, foreign row, Stop button (light and dark), file button, 3,000 rows (0.14s), no console errors. **Not checked:** a real phone, the iPhone file picker opening from the new button.
+
+## 2026-12-03: sync per setting
+- Changed: settings moved from one Firestore document (`data/settings`) to `data/prefs`, one field per top-level key of S, saved with merge (only changed keys; removed keys deleted). The old document is read once when an account has no prefs and then ignored. Rules allow prefs `{v:2,s:map}` with up to 80 keys; rules test now 85 checks, failures 0; rules published 2026-12-03 before the site release.
+- Why: a phone that was asleep or offline and saved any setting wrote its whole stale copy and undid the month start day set on the PC (reproduced in a test before the fix).
+- Tests: 68, failures 0. New: settings reach the second device; an offline device does not undo the other device's setting; an account with only the old document is moved. Three local tests were dated November and failed once the date reached December; they now use this month.
+- Checked: browser pane on the emulator (saved, reload keeps it, no console errors); live site loads version c0dd7df27d with no errors.
+- Not checked: the move on the real account (needs the user signed in); real phone + PC together.
+- Decisions for the next parts (items 2 to 7 of the user's list) are in the handoff.

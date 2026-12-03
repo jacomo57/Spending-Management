@@ -1,15 +1,19 @@
 # Handoff (living: rewritten at every handoff, history goes to `docs/archive.md`)
 
-Last updated 2026-11-25. Project `C:\Claude\Spending Project`, branch `dev`, remote jacomo57/Spending-Management. A session reads `CLAUDE.md` and this file only.
+Last updated 2026-12-03. Project `C:\Claude\Spending Project`, branch `dev`, remote jacomo57/Spending-Management. A session reads `CLAUDE.md` and this file only.
 
 ## Where things stand
-- All work is done and live. Latest (2026-11-25): How to topics, a full audit and its fixes (phone amount with a comma, import dates, 100-row list, small currency box, one default card, month after first import, file and Stop buttons). Details in docs/archive.md and docs/spec.md.
-- 65 tests pass (`npm test`, `failures: 0`). An import test once timed out and passed on rerun: watch for it.
+- Live (2026-12-03): settings sync per setting (`data/prefs`, docs/backend.md); rules published the same day. Before it, a phone that was asleep or offline and saved any setting undid the month start day set on the PC.
+- 68 tests pass (`npm test`, `failures: 0`). An import test once timed out and passed on rerun: watch for it.
 - User opens the app rarely, mostly on the phone; the PC is for development. Small, revertable commits on `dev`.
 - Hebrew interface is parked, but keep it possible (start/end, not left/right, in new CSS). "Partner owes" is dropped. Dropped 2026-11-21: "Hey Google" / Gemini triggers and anything needing a paid server function.
 - Firebase sign-up stays ON on purpose (user decided 2026-11-23).
 
-## Next (waiting on the user)
+## Next (user decided 2026-12-03, in this order)
+- Batch for Sonnet: (2) Report page in the same design as the other pages (app pickers, toggle buttons, button row, one back header on phone and PC); (6) sort "Recently added": new rows save the time added (`at`), older rows fall back to date; check clean() keeps it; (7) auto sort: (A) much bigger word list: food and dish words (pasta, carbonara, pizzeria, trattoria, gelato...), Hebrew spellings (קרפור), European chains (Esselunga, Coop, Spar, Trenitalia, Bolt, Primark, Decathlon); match stems; (B) learning by merchant first word and by most similar past purchase; (C) Wikidata lookup for unknown brand names (free, no key; add the address to the CSP; send only the merchant name). Not chosen: AI lookup (needs key and money).
+- Trips for Opus (4 + 5): a Trip has a #tag, optional currency (reuses Buying in) and optional dates. While on, every new purchase gets the tag (Add expense, + sheet, phone inbox, voice). With dates, statement rows imported later that fall in the dates get the tag too (that is why dates exist; without them it is plain on/off). Several trips/tags at once, switch between them. Optional Trip page: that trip's purchases, its own per-category budget, totals by card, report. Main page: toggle to show all spending or hide chosen tags, and pick which tags are hidden. Ask: should a trip count in monthly totals but not the monthly budget? Not yet answered. Mockup first.
+- (3) PC redesign: later (ideas: two columns, side-panel pages, keyboard shortcuts, select many rows, drop a file to import, sticky totals).
+- User: press Reload on every device when "Update available" shows (an old version saves settings where the new one doesn't read them); check that the month start day now stays on both devices.
 - Optional, from the audit: Firebase console: password policy 10+ characters, a long random invite code, email enumeration protection on (Claude gives click-by-click steps on request).
 - Check on the phone: the new purchase layout (₪ mark inside the amount box, note beside "+ note", date with Ignore and ✕), the Choose a file button (Import), the red Stop button.
 - Statement import: the next Max file arrives in December 2026; the user imports it on the live site to confirm the multi-card split.
@@ -22,7 +26,9 @@ Last updated 2026-11-25. Project `C:\Claude\Spending Project`, branch `dev`, rem
 - Main-screen ideas the user declined for now: vs last month, money in and out, biggest this month, waiting to confirm, recurring coming up, streak/alert.
 - Known rough edges: an edited row can drop out of the "latest 5"; Light/Dark against the device setting may flash on load; the installed app picks up manifest colours only after an update.
 - Recurring bills missing for a month: ask when the bill was added, which month start day is set, and whether the generated row was deleted (a deleted one is never re-added).
-- Print preview / Save as PDF never checked. Syncing the category choice and the work log between two real devices not checked.
+- Print preview / Save as PDF never checked. Syncing between two real devices not checked (tests cover two browsers on the emulator).
+- Sync limits left (code review 2026-12-03): two devices changing the SAME setting while one is stale still lose one change (whole key, e.g. learned merchants `rules`, `recDone`, `work`); a lost `recDone` key could re-add a recurring row. Fix idea: merge grow-only maps on remote apply, or nested fields. First open after the update needs a connection.
+- Phone vs PC: the PC has no Expense/Income switch for a new row (use the category box); theme is per device.
 - GitHub Issues hold bugs and ideas.
 
 ## Reminders
