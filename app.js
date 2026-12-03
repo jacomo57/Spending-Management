@@ -49,7 +49,7 @@ const own=o=>{if(o&&typeof o=="object")delete o["__proto__"];return o};
 function fixMaps(){for(const k of["rules","cards","recDone","hue","alias","icon"])if(!S[k]||typeof S[k]!="object"||Object.getPrototypeOf(S[k]))S[k]=bare(S[k]);
  const b=S.budget;if(b&&typeof b=="object"&&b.cats&&Object.getPrototypeOf(b.cats))b.cats=bare(b.cats)}
 let S={tx:[],rules:{},cur:"₪"};
-let cap=100,capK="",wAll=false,HOW="exp",rpT="month",rpN=12,FOUND=[],rp=false,rpM=null,rpL=true,rpS=false,cmp=false,cmA=null,cmB=null,q="",cardF="all",CL=[],crdMsg="",cat=null,catMsg="",panel=null,focusCat=null,showAll=false,catAll=false,catTop=[],showHid=false,trpOpen=null,trpEd=null;
+let cap=100,capK="",wAll=false,HOW="exp",rpT="month",rpN=12,FOUND=[],rp=false,rpM=null,rpL=true,rpS=false,cmp=false,cmA=null,cmB=null,q="",cardF="all",CL=[],crdMsg="",cat=null,catMsg="",panel=null,focusCat=null,showAll=false,catAll=false,catTop=[],showHid=false,trpEd=null,tagV=null,tagPrev=null;
 // Accounts + cloud sync (Firebase): see docs/backend.md. The cloud code is in cloud.js.
 // FB_REAL = the real project's firebaseConfig (public by design; firestore.rules is the protection).
 // If it is set to null the site falls back to local-only mode (localStorage, no sign-in).
@@ -100,7 +100,9 @@ function tagSums(rows){const o=bare();rows.forEach(t=>{if(!t.skip)tags(t).forEac
 const tagOf=n=>String(n||"").toLowerCase().trim().replace(/\s+/g,"-").replace(/[^\p{L}\p{N}_-]/gu,"").slice(0,40);
 const trips=()=>Array.isArray(S.trips)?S.trips:[],curTrip=()=>trips().find(x=>x.tag==S.trip)||null;
 const addTag=(t,g)=>{if(g&&!tags(t).includes(g))t.note=((t.note||"")+" #"+g).trim().slice(0,500)};
-const tagNew=t=>{if(S.trip&&!t.inc)addTag(t,S.trip)};
+// view=1: added by hand on the screen, so the trip or tag being looked at (tagV) is added too, income included (else it would leave the view);
+// the current trip tags expenses only, phone items included.
+const tagNew=(t,view)=>{if(S.trip&&!t.inc)addTag(t,S.trip);if(view&&tagV)addTag(t,tagV)};
 const hv=g=>S.hide&&Object.hasOwn(S.hide,g)?S.hide[g]:0;
 // shortcut: hides by the row's main category, so a split's other parts go with it; hide split parts separately only if asked.
 const hid=t=>tags(t).some(g=>{const h=hv(g);return h===1||Array.isArray(h)&&h.includes(t.cat)});
@@ -586,18 +588,18 @@ function sheetClose(){const el=$("addsheet");if(el.hidden)return;document.body.c
 // there is one extra history entry. Back removes it and closes everything (back to the main screen) instead of leaving the app;
 // closing things in the app removes the entry too, so the next Back leaves as usual.
 let navSkip=false;
-const innerOpen=()=>!!(panel||rp||(!$("addsheet").hidden&&!$("addsheet").classList.contains("out"))||(!$("menu").hidden&&!$("menu").classList.contains("out"))||!!(PKo&&PKo.bg));
+const innerOpen=()=>!!(panel||rp||tagV||(!$("addsheet").hidden&&!$("addsheet").classList.contains("out"))||(!$("menu").hidden&&!$("menu").classList.contains("out"))||!!(PKo&&PKo.bg));
 function navSync(){const st=history.state&&history.state.spendInner,o=innerOpen();
  try{if(o&&!st)history.pushState({spendInner:1},"");else if(!o&&st&&!navSkip){navSkip=true;history.back()}}catch(e){navSkip=false}}// navSkip: a step back is already on its way (a redraw right after closing must not go back twice)
 window.addEventListener("popstate",()=>{if(navSkip){navSkip=false;navSync();return}if(PKo){pkClose(false,true);return}
  const m=$("menu");m.hidden=true;m.classList.remove("out");["more","more2"].forEach(i=>$(i).setAttribute("aria-expanded","false"));
  const sh=$("addsheet");if(!sh.hidden){document.body.classList.remove("shopen");sh.hidden=true;sh.classList.remove("out")}
- if(panel||rp){panel=null;rp=false;render();window.scrollTo(0,0)}});
+ if(panel||rp){panel=null;rp=false;render();window.scrollTo(0,0)}else if(tagV)tagClose()});
 function sheetSave(){const a=parseFloat(String($("shamt").value).replace(",","."));if(!(a>0)){$("shmsg").textContent="Enter an amount.";$("shamt").focus();return}
  const d=/^\d{4}-\d{2}-\d{2}$/.test($("shdate").value)?$("shdate").value:ymd(),tm=/^\d{2}:\d{2}$/.test($("shtime").value)?{time:$("shtime").value}:{},desc=$("shdesc").value.trim().slice(0,1e4),id=uid(),inc=shKind=="inc",bc=buyC(),hc=homeC();
  const x=inc?{id,at:Date.now(),date:d,...tm,desc,amt:a,inc:1,card:"",cat:""}:{id,at:Date.now(),date:d,...tm,desc,amt:a,card:$("shcard").value||"My card",cat:$("shcat").value||guess(desc)};
  if(bc!=hc){x.fx={c:bc,a,r:0};x.amt=0}
- tagNew(x);S.tx.push(x);newTid=id;pushUndo("Added “"+(desc||(inc?"income":"expense")).slice(0,28)+"”",()=>{S.tx=S.tx.filter(t=>t.id!=id)});
+ tagNew(x,1);S.tx.push(x);newTid=id;pushUndo("Added “"+(desc||(inc?"income":"expense")).slice(0,28)+"”",()=>{S.tx=S.tx.filter(t=>t.id!=id)});
  pendingMonth=pk(d);q="";$("q").value="";if(cat&&(inc||x.cat!=cat))cat=null;
  if(MOTION())mGlow.set(id,performance.now());sheetClose();save();render();
  const b=document.querySelector(`#rows [data-del="${CSS.escape(id)}"]`);if(b)b.closest("tr").scrollIntoView({behavior:MOTION()?"smooth":"auto",block:"center"})}
@@ -619,8 +621,8 @@ const hm=()=>new Date().toTimeString().slice(0,5);
 let pendingMonth=null,focusTid=null,focusSp=null,newTid=null,lastM="";
 function addPurchase(inc){const id=uid(),d=ymd();
  dropEmpty();q="";$("q").value="";
- if(inc){S.tx.push({id,at:Date.now(),date:d,time:hm(),desc:"",amt:0,inc:1,card:"",cat:""});cardF="all";cat=null}
- else{const x={id,at:Date.now(),date:d,time:hm(),desc:"",amt:0,card:cardF!="all"?cardF:defCard(),cat:cat||"Other"};tagNew(x);S.tx.push(x);
+ if(inc){const x={id,at:Date.now(),date:d,time:hm(),desc:"",amt:0,inc:1,card:"",cat:""};tagNew(x,1);S.tx.push(x);cardF="all";cat=null}
+ else{const x={id,at:Date.now(),date:d,time:hm(),desc:"",amt:0,card:cardF!="all"?cardF:defCard(),cat:cat||"Other"};tagNew(x,1);S.tx.push(x);
   if(buyC()!=homeC()){x.fx={c:buyC(),a:0,r:0};getRate(buyC(),homeC(),d).then(r=>{if(x.fx&&!x.fx.r){x.fx.r=r;if(S.tx.includes(x)){save();render()}}})}}
  pendingMonth=pk(d);focusTid=newTid=id;if(!["date","at"].includes(S.sk||"date")||S.sd=="asc")showAll=true;save();render()}
 function render(){$("sample").hidden=S.tx.length>0;
@@ -645,7 +647,7 @@ function render(){$("sample").hidden=S.tx.length>0;
  {const rv=$("rcard").value;$("rcard").innerHTML=copt(rc.includes(rv)?rv:"Recurring")}
  $("reclist").innerHTML=S.recur.map(r=>`<div class="row"><input dir="auto" data-rid="${r.id}" data-f="desc" value="${esc(r.desc)}" style="width:150px" aria-label="Description"><input data-rid="${r.id}" data-f="amt" type="number" step="0.01" value="${r.amt}" style="width:90px" aria-label="Amount"><input data-rid="${r.id}" data-f="day" type="number" min="1" max="28" value="${r.day}" style="width:60px" aria-label="Day of month">${r.inc?`<span class="sub">income</span>`:`<select data-rid="${r.id}" data-f="card" aria-label="Card">${copt(r.card||"Recurring")}</select>`}<button class="x" data-delrec="${r.id}" aria-label="Delete">✕</button></div>`).join("")||`<span class="msg">None yet.</span>`;
  $("cardlist").innerHTML=CL.map(c=>`<option value="${esc(c)}">`).join("");
- const months=[...new Set(S.tx.map(t=>pk(t.date)))].sort().reverse();
+ const months=[...new Set((tagV?tagRows(tagV):S.tx).map(t=>pk(t.date)))].sort().reverse();
  // "All time" shown only because there was no data (a first import, the sample, after Delete all data) is not a choice:
  // use the last month picked while there was data (lastM), else this month.
  const cm=pendingMonth||($("month").options.length>1?$("month").value:lastM)||(months.includes(pk(ymd()))?pk(ymd()):months[0]||"all");pendingMonth=null;
@@ -666,25 +668,30 @@ function render(){$("sample").hidden=S.tx.length>0;
    el.innerHTML=months.length?`<div class="row" style="margin-top:10px">${sel("a",A)}<span class="sub">against</span>${sel("b",B)}</div>
    <div class="cmpt"><div class="cr hd"><span></span><span>${esc(sm(A))}</span><span>${esc(sm(B))}</span><span>Change</span></div>${names.sort((x,y)=>Math.abs((ka.by[y]||0)-(kb.by[y]||0))-Math.abs((ka.by[x]||0)-(kb.by[x]||0))||x.localeCompare(y)).map(n=>ro(n,ka.by[n]||0,kb.by[n]||0)).join("")}${ro("Total spent",ka.spent,kb.spent,"tot")}${ka.inc||kb.inc?ro("In",ka.inc,kb.inc):""}</div>
    <div class="trend">${tr.map(([x,s])=>`<button data-tm="${x}" class="${x==m?"sel":""}"><span>${esc(mname(x))}</span><span class="bar"><i style="width:${Math.max(0,s)/tm*100}%;background:var(--mute)"></i></span><span class="amt">${fmt(s)}</span></button>`).join("")}</div>`:`<span class="msg">No months yet.</span>`}}
- const all=repRows(m),hidR=showHid?[]:all.filter(hid),base=hidR.length?all.filter(t=>!hid(t)):all;
+ const all=repRows(m),hidR=showHid||tagV?[]:all.filter(hid),base=hidR.length?all.filter(t=>!hid(t)):all;
  // Hidden tags leave the number, bars, list and the budget (user decided 2026-12-03: a hidden trip does not count against the budget).
  const K=calc(base),ign=base.filter(t=>t.skip),tot=K.spent,per=K.per,by=K.by;
  // Budgets are monthly and cover all cards, so they show only with one month picked and no card filter.
- const B=S.budget&&S.budget.cats?S.budget:{total:0,cats:bare()},bOn=m.length==7&&cardF=="all",bc=bOn?B.cats:bare();
+ const MB=S.budget&&S.budget.cats?S.budget:{total:0,cats:bare()},TT=tagV&&trips().find(x=>x.tag==tagV),TC=bare();
+ if(TT&&TT.cats)for(const c in TT.cats)if(S.cats.includes(c))TC[c]=TT.cats[c];
+ // In a trip's view its own budget (the whole trip, so with All months and all cards) replaces the monthly one; a plain tag has none.
+ const B=tagV?{total:Object.values(TC).reduce((a,b)=>a+b,0),cats:TC}:MB,bOn=tagV?m=="all"&&cardF=="all":m.length==7&&cardF=="all",bc=bOn?B.cats:bare();
  let bl="";
  let bh="";
  if(bOn&&B.total>0){const left=B.total-tot,u=tot/B.total;bh=`<div class="bar hbar${u>1?" over":u>=.8?" mid":""}" aria-hidden="true"><i style="width:${Math.max(0,Math.min(1,u))*100}%"></i></div><div class="l${left<0?" over":""}" id="budline">${left<0?fmt(-left)+" over the "+fmt(B.total)+" budget":fmt(left)+" left of "+fmt(B.total)}</div>`}
  if(bOn){const ov=S.cats.filter(c=>bLvl(by[c]||0,B.cats[c])==2),nr=S.cats.filter(c=>bLvl(by[c]||0,B.cats[c])==1);
   if(ov.length||nr.length)bl+=`<div class="l" id="budalert">${ov.length?`<span class="over">Over budget: ${ov.map(esc).join(", ")}</span>`:""}${ov.length&&nr.length?" · ":""}${nr.length?"Near the limit (80%+): "+nr.map(esc).join(", "):""}</div>`}
  if(bOn&&bLvl(tot,B.total)==1)bl+=`<div class="l" id="totalalert">Near the limit (80%+): the whole budget</div>`;
- budNote(bOn,m,B,by,tot);
- {const cs=S.cats.reduce((a,c)=>a+(+B.cats[c]||0),0),el=$("budsum");el.hidden=!cs;if(cs)el.innerHTML=`Set in the categories: <b>${fmt(cs)}</b>`+(B.total>0?(B.total>=cs?` · <b>${fmt(B.total-cs)}</b> left of the ${fmt(B.total)} total`:` · <b class="over">${fmt(cs-B.total)}</b> more than the ${fmt(B.total)} total`):"")}
- if(document.activeElement!=$("btotal"))$("btotal").value=B.total||"";if(document.activeElement!=$("mstart"))$("mstart").value=S.mstart||"";
+ budNote(bOn&&!tagV,m,B,by,tot);
+ {const B=MB,cs=S.cats.reduce((a,c)=>a+(+B.cats[c]||0),0),el=$("budsum");el.hidden=!cs;if(cs)el.innerHTML=`Set in the categories: <b>${fmt(cs)}</b>`+(B.total>0?(B.total>=cs?` · <b>${fmt(B.total-cs)}</b> left of the ${fmt(B.total)} total`:` · <b class="over">${fmt(cs-B.total)}</b> more than the ${fmt(B.total)} total`):"")}
+ if(document.activeElement!=$("btotal"))$("btotal").value=MB.total||"";if(document.activeElement!=$("mstart"))$("mstart").value=S.mstart||"";
  {const ks=Object.keys(S.rules).sort((x,y)=>x.localeCompare(y)),co=[...S.cats,"Other"];
   $("merlist").innerHTML=ks.map(k=>{const c=S.rules[k],os=co.includes(c)?co:[...co,c];return `<div class="row"><span dir="auto" style="width:170px">${esc(k)}</span><select data-mk="${esc(k)}" aria-label="Category for ${esc(k)}">${os.map(o=>`<option value="${esc(o)}"${o==c?" selected":""}>${esc(o)}</option>`).join("")}</select><button class="x" data-delmk="${esc(k)}" aria-label="Forget ${esc(k)}">✕</button></div>`}).join("")||`<span class="msg">None yet. They are learned when you change a purchase's category.</span>`}
- $("budlist").innerHTML=S.cats.map((c,i)=>`<label class="row"><span dir="auto" style="width:150px">${esc(c)}</span><input data-bi="${i}" type="number" min="0" step="1" value="${B.cats[c]||""}" placeholder="No budget" style="width:120px" aria-label="Budget for ${esc(c)}"></label>`).join("");
- const P=cardF=="all"?per:calc(S.tx.filter(t=>(m=="all"||pk(t.date).startsWith(m))&&(showHid||!hid(t)))).per,shown=Object.keys(P).concat(cardF!="all"&&!(cardF in P)?[cardF]:[]).sort((a,b)=>(P[b]||0)-(P[a]||0)||a.localeCompare(b)),one=cardF!="all"?rl(pct(cardF)):shown.length==1?rl(pct(shown[0])):"";
- {const el=$("trip"),bc2=buyC(),hc=homeC(),ct=curTrip();el.hidden=bc2==hc&&!ct;
+ $("budlist").innerHTML=S.cats.map((c,i)=>`<label class="row"><span dir="auto" style="width:150px">${esc(c)}</span><input data-bi="${i}" type="number" min="0" step="1" value="${MB.cats[c]||""}" placeholder="No budget" style="width:120px" aria-label="Budget for ${esc(c)}"></label>`).join("");
+ const P=cardF=="all"?per:calc(S.tx.filter(t=>(m=="all"||pk(t.date).startsWith(m))&&(tagV?tags(t).includes(tagV):showHid||!hid(t)))).per,shown=Object.keys(P).concat(cardF!="all"&&!(cardF in P)?[cardF]:[]).sort((a,b)=>(P[b]||0)-(P[a]||0)||a.localeCompare(b)),one=cardF!="all"?rl(pct(cardF)):shown.length==1?rl(pct(shown[0])):"";
+ {const el=$("tagbar");el.hidden=!tagV;if(tagV){const fx=TT&&TT.cur?base.filter(t=>!t.skip&&!t.inc&&t.fx&&t.fx.c==TT.cur).reduce((a,t)=>a+(t.amt?t.fx.a*v(t)/t.amt:0),0):0;
+  el.innerHTML=`<button class="lnk" id="tagback">‹ Everything</button><span class="tbn"><b dir="auto">${TT?"✈ "+esc(TT.name):"#"+esc(tagV)}</b><small>${TT?"#"+esc(tagV)+(TT.from?" · "+tdates(TT):""):"Tag"}${fx?" · "+fmtc(fx,TT.cur)+" paid in "+TT.cur:""}</small></span>${TT?`<button data-tedit="${esc(tagV)}">Edit trip</button>`:""}`}}
+ {const el=$("trip"),bc2=buyC(),hc=homeC(),ct=tagV?null:curTrip();el.hidden=bc2==hc&&!ct;
   // The current trip (tap: its page), then the currency purchases are entered in.
   const th=ct?`<button class="lnk" data-trip="${esc(ct.tag)}">✈ <b dir="auto">${esc(ct.name)}</b> · #${esc(ct.tag)} · ${fmt(calc(S.tx.filter(t=>tags(t).includes(ct.tag))).spent)} so far ›</button>`:"";
   if(bc2!=hc){let fa=0,ha=0;for(const t of base)if(!t.skip&&!t.inc&&t.fx&&t.fx.c==bc2){const x=v(t);ha+=x;fa+=t.amt?t.fx.a*x/t.amt:0}
@@ -715,7 +722,7 @@ function render(){$("sample").hidden=S.tx.length>0;
  const qw=q.toLowerCase().split(/\s+/).filter(Boolean),hit=t=>{const s=[t.desc,t.note,catLabel(t),t.card,t.amt].join("\n").toLowerCase(),tg=tags(t);return qw.every(w=>w[0]=="#"&&w.length>1?tg.includes(w.slice(1)):s.includes(w))};
  // Searching for a hidden tag still finds its rows.
  const found=(qw.some(w=>w[0]=="#"&&hv(w.slice(1)))?all:base).filter(t=>(!cat||has(t,cat))&&hit(t));FOUND=found;
- {const ts=tagSums(all),el=$("tags");el.hidden=!ts.length&&!trips().length;el.innerHTML=ts.map(([g,s])=>{const h=hv(g)===1;return `<span class="tg${h?" off":""}"><button data-tag="${esc(g)}"${q.trim().toLowerCase()=="#"+g?' class="on"':""}>#${esc(g)} <span class="sub">${fmt(s)}</span></button><button class="eye" data-hide="${esc(g)}" aria-pressed="${h}" title="${h?"Show":"Hide"} on the main screen" aria-label="${h?"Show":"Hide"} #${esc(g)} on the main screen">${h?"⊘":"👁"}</button></span>`}).join("")+`<button data-p="trp">Trips &amp; tags…</button>`}
+ {const ts=tagSums(all),el=$("tags");el.hidden=!ts.length&&!trips().length;el.innerHTML=ts.map(([g,s])=>{const h=hv(g)===1;return `<span class="tg${h?" off":""}"><button data-tag="${esc(g)}"${tagV==g?' class="on"':""}>#${esc(g)} <span class="sub">${fmt(s)}</span></button><button class="eye" data-hide="${esc(g)}" aria-pressed="${h}" title="${h?"Show":"Hide"} on the main screen" aria-label="${h?"Show":"Hide"} #${esc(g)} on the main screen">${h?"⊘":"👁"}</button></span>`}).join("")+`<button data-p="trp">Trips &amp; tags…</button>`}
  $("found").hidden=!qw.length;if(qw.length)$("found").textContent=`${found.length} found, ${fmt(calc(found).spent)}`;
  const list=found.sort((a,b)=>{const x=val(a),y=val(b),c=typeof x=="number"?x-y:x.localeCompare(y);return (c*sd)||b.date.localeCompare(a.date)});
  // Drawing thousands of rows takes seconds, so at most `cap` are drawn (100 more per press); a new row being typed into is always drawn.
@@ -740,7 +747,7 @@ function render(){$("sample").hidden=S.tx.length>0;
  motion(tot);
  // Phone: a panel is a page of its own (body.pg hides the main screen, a Back bar names it). The bottom bar marks where you are.
  {const tab=rp?"":panel=="wrk"||panel=="acc"?panel:panel?"":"home";document.querySelectorAll("[data-tab]").forEach(b=>b.classList.toggle("on",b.dataset.tab==tab));$("fab").hidden=tab!="home";
-  document.body.classList.toggle("pg",!!panel&&!rp);$("pgtitle").textContent=rp?"Report":panel=="trp"&&trpEd?(trpEd=="new"?"New trip":"Edit trip"):panel=="trp"&&curOpen()?"✈ "+curOpen().name:panel?PTITLE[panel]||"":"";navSync()}
+  document.body.classList.toggle("pg",!!panel&&!rp);$("pgtitle").textContent=rp?"Report":panel=="trp"&&trpEd?(trpEd=="new"?"New trip":"Edit trip"):panel?PTITLE[panel]||"":"";navSync()}
  if(fs){const el=document.querySelector(fs);if(el&&el!==document.activeElement)el.focus()}
  if(focusCat!=null){const el=document.querySelector(`[data-ren="${focusCat}"]`);if(el){el.focus();el.select()}focusCat=null}
  if(focusSp){const el=document.querySelector(`[data-sp="${focusSp[0]}"][data-i="${focusSp[1]}"][data-f="amt"]`);if(el)el.focus();focusSp=null}
@@ -750,21 +757,15 @@ function render(){$("sample").hidden=S.tx.length>0;
 // Trips page (More → Trips, or the tag chips): the trips, which one is current, what the main screen hides; a trip's own page.
 // The form is static markup (index.html #trpform), filled once when it opens, so a redraw (sync, rates) never wipes what is typed.
 const tday=d=>new Date(d+"T12:00").toLocaleDateString("en-GB",{day:"numeric",month:"short"}),tdates=x=>x.from?(x.to?tday(x.from)+(x.to!=x.from?" – "+tday(x.to):""):"from "+tday(x.from)):"";
-const curOpen=()=>trips().find(y=>y.tag==trpOpen)||null,tagRows=g=>S.tx.filter(t=>tags(t).includes(g));
+const tagRows=g=>S.tx.filter(t=>tags(t).includes(g));
+// A tag's view (2026-12-03): the main screen with only that tag's purchases (a trip's or any #tag's), everything else working as usual.
+// Entering keeps the month, card, category and search you had and puts them back on the way out (‹ Everything, or the phone's Back).
+function tagOpen(g){if(!tagV)tagPrev={m:$("month").value,q,cardF,cat,showAll};tagV=g;panel=null;rp=false;trpEd=null;cmp=false;q="";$("q").value="";cat=null;cardF="all";pendingMonth="all";render();window.scrollTo(0,0)}
+function tagClose(){const p=tagPrev||{};tagV=tagPrev=null;q=p.q||"";$("q").value=q;cat=p.cat||null;cardF=p.cardF||"all";showAll=!!p.showAll;pendingMonth=p.m||null;cmp=false;render();window.scrollTo(0,0)}
 // A trip with a start date but no end ends today when it stops being current, so statements imported later tag its days and nothing after.
 function tripCur(x,quiet){const was=curTrip(),d=ymd();if(was&&(!x||x.tag!=was.tag)){if(was.from&&!was.to)was.to=d>was.from?d:was.from;if(was.cur&&S.buy==was.cur&&!(x&&x.cur))delete S.buy}
  if(x){S.trip=x.tag;if(x.cur)S.buy=x.cur}else delete S.trip;if(!quiet){save();render()}}
 function trpDraw(){const el=$("trplist");el.hidden=!!trpEd;$("trpform").hidden=!trpEd;if(trpEd)return;
- const x=curOpen(),tr=(l,r,extra)=>`<div class="trow"><span dir="auto">${l}</span><b>${r}</b>${extra||""}</div>`,
-  bar=(n,b,c,mx)=>{const r=b?n/b:0;return `<div class="bar"><i style="width:${Math.max(0,Math.min(1,b?r:n/mx))*100}%;background:${r>1?"var(--bad)":r>=.8?"var(--warn)":c}"></i></div>`};
- if(x){const rows=tagRows(x.tag),K=calc(rows),bc=x.cats||bare(),bt=Object.keys(bc).filter(c=>S.cats.includes(c)).reduce((a,c)=>a+bc[c],0),mx=Math.max(1,...Object.values(K.by)),
-   fa=x.cur?rows.filter(t=>!t.skip&&!t.inc&&t.fx&&t.fx.c==x.cur).reduce((a,t)=>a+(t.amt?t.fx.a*v(t)/t.amt:0),0):0,
-   cs=[...new Set([...Object.keys(K.by),...Object.keys(bc).filter(c=>S.cats.includes(c))])].sort((a,b)=>(K.by[b]||0)-(K.by[a]||0)||a.localeCompare(b));
-  el.innerHTML=`<div class="row thead"><button data-tback>‹ Trips</button><b dir="auto">✈ ${esc(x.name)}</b></div><div class="sum tsum"><div class="big"><div><div class="n">${fmt(K.spent)}</div><div class="l">#${esc(x.tag)}${x.from?" · "+tdates(x):""}${fa?" · "+fmtc(fa,x.cur)+" paid in "+x.cur:""}</div>${bt?`<div class="bar hbar${K.spent>bt?" over":K.spent>=.8*bt?" mid":""}"><i style="width:${Math.min(1,Math.max(0,K.spent/bt))*100}%"></i></div>`+`<div class="l">${fmt(K.spent)} of ${fmt(bt)} trip budget</div>`:""}</div></div></div>
-  <div class="tcol"><div><h3>By category</h3>${cs.map(c=>tr(ic(c)+esc(c),`<span class="${bc[c]&&(K.by[c]||0)>bc[c]?"over":""}">${fmt(K.by[c]||0)}${bc[c]?" of "+fmt(bc[c]):""}</span>`,bar(K.by[c]||0,bc[c],COL[c]||"var(--mute)",mx))).join("")||`<span class="msg">Nothing tagged #${esc(x.tag)} yet.</span>`}
-  ${Object.keys(K.per).length?"<h3>By card</h3>"+Object.keys(K.per).sort((a,b)=>K.per[b]-K.per[a]).map(c=>tr(esc(c)+(rl(pct(c))?" · "+rl(pct(c)):""),fmt(K.per[c]))).join(""):""}</div>
-  <div><h3>Purchases (${rows.length})</h3>${rows.slice().sort((a,b)=>(b.date+(b.time||"")).localeCompare(a.date+(a.time||""))).map(t=>tr(esc(t.desc||"—")+`<small>${tday(t.date)} · ${esc(t.inc&&!t.cat?"Income":catLabel(t))}${t.fx?" · "+fmtc(t.fx.a,t.fx.c):""}${t.skip?" · ignored":""}</small>`,fmt(t.inc?t.amt:v(t)))).join("")}</div></div>
-  <div class="row"><button data-tedit="${esc(x.tag)}">Edit trip</button><button class="pri" data-trep="${esc(x.tag)}">Report</button><button class="danger" data-tdel="${esc(x.tag)}">Delete trip</button></div>`;return}
  const tg=[...new Set([...trips().map(y=>y.tag),...S.tx.flatMap(tags)])].sort((a,b)=>a.localeCompare(b));
  el.innerHTML=(trips().map(y=>`<div class="tcard"><button class="tbtn" data-topen="${esc(y.tag)}"><b dir="auto">✈ ${esc(y.name)}</b>${S.trip==y.tag?'<span class="tcur">Current</span>':""}<small>#${esc(y.tag)}${y.cur?" · "+y.cur:""}${y.from?" · "+tdates(y):""}</small></button><b>${fmt(calc(tagRows(y.tag)).spent)}</b>
   <label class="row tsw"><input type="checkbox" data-tcur="${esc(y.tag)}"${S.trip==y.tag?" checked":""}> Tag new purchases #${esc(y.tag)}</label></div>`).join("")||`<div class="sub">No trips yet. While a trip is current, every purchase you add gets its #tag.</div>`)+
@@ -772,7 +773,7 @@ function trpDraw(){const el=$("trplist");el.hidden=!!trpEd;$("trpform").hidden=!
   (tg.length?`<h3>Show on the main screen</h3><div class="sub">A hidden tag leaves the main screen's number, bars, list and budget. Reports and trip pages still count it.</div>`+tg.map(g=>{const rs=tagRows(g),cs=[...new Set(rs.filter(t=>!t.inc).map(t=>t.cat))].sort((a,b)=>a.localeCompare(b)),h=hv(g);
    return `<label class="row thide"><input type="checkbox" data-hshow="${esc(g)}"${h===1?"":" checked"}><b dir="auto">#${esc(g)}</b><span class="sub">${fmt(calc(rs).spent)}</span></label>`+(h===1||cs.length<2?"":cs.map(c=>`<label class="row thc"><input type="checkbox" data-hg="${esc(g)}" data-hc="${esc(c)}"${Array.isArray(h)&&h.includes(c)?"":" checked"}> ${ic(c)}${esc(c)}</label>`).join(""))}).join(""):"")}
 function trpForm(tag){const x=trips().find(y=>y.tag==tag)||{};trpEd=tag||"new";$("tmsg").textContent="";
- $("tname").value=x.name||"";$("ttag").textContent=x.tag?"#"+x.tag+" (the tag stays when the name changes)":"";$("tfrom").value=x.from||"";$("tto").value=x.to||"";
+ $("tname").value=x.name||"";$("ttag").textContent=x.tag?"#"+x.tag+" (the tag stays when the name changes)":"";$("tdel").hidden=!x.tag;$("tfrom").value=x.from||"";$("tto").value=x.to||"";
  $("tcur").innerHTML=curOpts(x.cur||homeC());
  $("tcards").innerHTML=CL.filter(c=>c!="Recurring").map(c=>`<label class="row"><input type="checkbox" data-tcd="${esc(c)}"${(x.cards||[]).includes(c)?" checked":""}> <span dir="auto">${esc(c)}</span></label>`).join("");
  $("tbud").innerHTML=S.cats.map((c,i)=>`<label class="row"><span dir="auto" style="width:150px">${ic(c)}${esc(c)}</span><input data-tb="${i}" type="number" min="0" step="1" value="${(x.cats||{})[c]||""}" placeholder="No budget" style="width:120px" aria-label="Trip budget for ${esc(c)}"></label>`).join("");
@@ -792,10 +793,10 @@ function trpSave(){const name=$("tname").value.trim().slice(0,40),old=trpEd=="ne
  else if(S.trip==tag){const was=old&&old.cur;if(x.cur)S.buy=x.cur;else if(was&&S.buy==was)delete S.buy}
  pushUndo((old?"Changed":"Added")+" trip “"+x.name.slice(0,28)+"”"+(notes.length?", tagged "+notes.length+" saved purchase"+(notes.length==1?"":"s"):""),()=>{const o=JSON.parse(snap);S.trips=o.trips;
   if(o.trip)S.trip=o.trip;else delete S.trip;if(o.buy)S.buy=o.buy;else delete S.buy;notes.forEach(([id,n])=>{const t=S.tx.find(y=>y.id==id);if(t){if(n==null)delete t.note;else t.note=n}})});
- trpEd=null;trpOpen=tag;save();render();window.scrollTo(0,0)}
+ trpEd=null;save();tagOpen(tag)}
 $("trpform").addEventListener("submit",e=>{e.preventDefault();trpSave()});
 // Report (view only, not saved). All numbers come from calc() and v(); ignored rows only appear in the list when asked for.
-function repRows(m){return S.tx.filter(t=>(m=="all"||pk(t.date).startsWith(m))&&(cardF=="all"||t.card==cardF))}
+function repRows(m){return S.tx.filter(t=>(m=="all"||pk(t.date).startsWith(m))&&(cardF=="all"||t.card==cardF)&&(!tagV||tags(t).includes(tagV)))}
 const sec=(t,b)=>`<h3>${esc(t)}</h3>${b}`;
 const repList=lst=>sec("All entries ("+lst.length+")",repTable([["Date"],["Description"],["Category"],["Card"],["Amount",1]],lst.map(t=>repTr([[t.date],[esc(t.desc)+fxLine(t)+(t.note?" <small>"+esc(t.note)+"</small>":"")+(t.skip?" <small>(ignored)</small>":""),0,1],[esc(t.inc&&!t.cat?"Income":catLabel(t)),0,1],[esc(t.card||""),0,1],[t.inc?fmt(t.amt):fmt(t.skip?t.amt:v(t)),1]])).join("")));
 function repTable(head,body){return "<table class=\"rt\"><thead><tr>"+head.map(([l,n])=>"<th"+(n?" class=\"n\"":"")+">"+esc(l)+"</th>").join("")+"</tr></thead><tbody>"+body+"</tbody></table>"}
@@ -814,7 +815,7 @@ function report(){
  const top=Object.values(mer).filter(x=>x.s>0).sort((x,y)=>y.s-x.s).slice(0,10),big=sp.filter(t=>v(t)>0).sort((x,y)=>v(y)-v(x)).slice(0,5),inc=live.filter(t=>t.inc),
   rec=S.recur.filter(r=>!r.inc),lst=(rpS?rows:live).slice().sort((x,y)=>x.date.localeCompare(y.date));
  el.innerHTML=`<div class="rctl">${repType()}<label>Report for <select data-rm aria-label="Report period">${opts}</select></label><label><input type="checkbox" data-rl${rpL?" checked":""}> Full list</label><label><input type="checkbox" data-rs${rpS?" checked":""}> Show ignored in list</label><span class="rbt"><button class="pri" data-rpr>Print / Save as PDF</button><button data-rx>Export to Excel</button></span></div>
- <h2>Spending report: <span dir="auto">${esc(ttl)}</span></h2><div class="sub">${cardF=="all"?"All cards":"Card: "+esc(cardF)}</div>
+ <h2>Spending report: <span dir="auto">${esc(ttl)}</span></h2><div class="sub">${cardF=="all"?"All cards":"Card: "+esc(cardF)}${tagV?" · only #"+esc(tagV):""}</div>
  <div class="rbig"><div><b>${fmt(K.spent)}</b><span>spent${K.back?" · after "+fmt(K.back)+" paid back":""}</span></div><div><b>${fmt(K.inc)}</b><span>income</span></div><div><b class="${K.inc-K.spent<0?"neg":""}">${fmt(K.inc-K.spent)}</b><span>left over</span></div></div>
  ${bl||prev?`<div class="sub">${[bl,prev].filter(Boolean).join(" · ")}</div>`:""}
  ${cats.length?sec("By category",repTable([["Category"],["Amount",1],["Share",1]].concat(B?[["Budget",1]]:[]),cats.map(c=>repTr([[esc(c),0,1],[fmt(K.by[c]),1],[K.spent>0?Math.round(K.by[c]/K.spent*100)+"%":"",1]].concat(B?[[cb[c]?fmt(cb[c]):"",1]]:[]))).join(""))):""}
@@ -848,7 +849,7 @@ function repOther(el){
  el.innerHTML=`<div class="rctl">${repType()}${rpT=="trend"?`<label>Months <select data-rn aria-label="Months in trend"><option value="6"${rpN==6?" selected":""}>6</option><option value="12"${rpN==12?" selected":""}>12</option></select></label>`:`<label><input type="checkbox" data-rl${rpL?" checked":""}> Full list</label><label><input type="checkbox" data-rs${rpS?" checked":""}> Show ignored in list</label>`}${repBtns}</div>${body}`}
 async function exportXlsx(){const m=rpM!=null?rpM:$("month").value;await loadXlsx();
  const d=(rpT=="sel"?FOUND.slice():rpT=="trend"?trendRows():repRows(m)).sort((x,y)=>x.date.localeCompare(y.date)).map(t=>({Date:t.date,Description:t.desc,Category:catLabel(t)||"",Card:t.card||"",Amount:t.amt,"Counted amount":t.skip?0:v(t),Type:t.inc?(t.cat?"payback":"income"):t.amt<0?"refund":"purchase",Ignored:t.skip?"yes":"",Note:t.note||""})),
-  wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(d),"Spending");XLSX.writeFile(wb,"spending-"+(rpT=="sel"?"selected":rpT=="trend"?"trend":m=="all"?"all":m)+".xlsx")}
+  wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(d),"Spending");XLSX.writeFile(wb,"spending-"+(tagV?tagV+"-":"")+(rpT=="sel"?"selected":rpT=="trend"?"trend":m=="all"?"all":m)+".xlsx")}
 $("q").addEventListener("input",e=>{q=e.target.value;render()});
 $("go").onclick=()=>{const m=$("msg"),sl=/נטו|וטנ/.test($("paste").value)&&slip(textItems($("paste").value));if(sl){m.textContent="";return slipShow(sl)}
  const p=parse($("paste").value);
@@ -967,9 +968,9 @@ if(t.id=="cadd"){const n=$("cname").value.trim().slice(0,200);if(!n)return $("cn
  if(t.id=="catreset"){const was=S.catPick;delete S.catPick;pushUndo("Back to the 4 biggest categories",()=>{S.catPick=was});save();render();return}
  if(t.id=="bmb"){if(S.barMode=="budget")delete S.barMode;else S.barMode="budget";save();render()}
  if(t.dataset.how){HOW=t.dataset.how;render();return}
- if(t.dataset.p){panel=panel==t.dataset.p?null:t.dataset.p;trpOpen=trpEd=null;render();window.scrollTo(0,0);return}
+ if(t.dataset.p){panel=panel==t.dataset.p?null:t.dataset.p;trpEd=null;render();window.scrollTo(0,0);return}
  {const tb=t.closest&&t.closest("[data-tab]");if(tb){const k=tb.dataset.tab;rp=false;panel=k=="home"?null:k;render();window.scrollTo(0,0);return}}
- if(t.id=="pgback"){if(rp)rp=false;else if(panel=="trp"&&(trpEd||trpOpen)){if(trpEd)trpEd=null;else trpOpen=null}else panel=null;render();window.scrollTo(0,0);return}
+ if(t.id=="pgback"){if(rp)rp=false;else if(panel=="trp"&&trpEd){trpEd=null;if(tagV)panel=null}else panel=null;render();window.scrollTo(0,0);return}
  if(t.closest&&t.closest("#fab")){sheetOpen();return}
  if(t.closest&&t.closest("[data-shclose]")){sheetClose();return}
  {const kb=t.closest&&t.closest("[data-kind]");if(kb){sheetKind(kb.dataset.kind);return}}
@@ -1004,14 +1005,13 @@ if(t.id=="cadd"){const n=$("cname").value.trim().slice(0,200);if(!n)return $("cn
   if(p){x.split.splice(i,1);if(!x.split.length)delete x.split;pushUndo("Removed a split part",()=>{const y=S.tx.find(z=>z.id==x.id);if(y&&!y.inc)(y.split=sp(y)).splice(Math.min(i,y.split.length),0,p)});save();render()}}
  if(t.dataset.hide!=null){const g=t.dataset.hide,H=S.hide=Object.assign(bare(),S.hide);if(H[g]===1)delete H[g];else H[g]=1;save();render();return}
  if(t.id=="hidshow"){showHid=!showHid;render();return}
- {const tl=t.closest&&t.closest("[data-trip],[data-topen]");if(tl){panel="trp";trpOpen=tl.dataset.trip||tl.dataset.topen;trpEd=null;rp=false;render();window.scrollTo(0,0);return}}
- if(t.dataset.tback!=null){trpOpen=null;render();return}
- if(t.id=="tnew"||t.dataset.tedit){trpForm(t.dataset.tedit||"");return}
- if(t.id=="tcancel"){trpEd=null;$("tmsg").textContent="";render();return}
- if(t.dataset.trep){q="#"+t.dataset.trep;$("q").value=q;cardF="all";cat=null;$("month").value="all";rpT="sel";rpM=null;rp=true;render();window.scrollTo(0,0);return}
- if(t.dataset.tdel){const i=trips().findIndex(y=>y.tag==t.dataset.tdel);if(i<0)return;const it=S.trips[i],wc=S.trip==it.tag,bw=S.buy;if(wc)tripCur(null);S.trips.splice(i,1);trpOpen=null;
+ {const tl=t.closest&&t.closest("[data-trip],[data-topen]");if(tl){tagOpen(tl.dataset.trip||tl.dataset.topen);return}}
+ if(t.id=="tagback"){tagClose();return}
+ if(t.id=="tnew"||t.dataset.tedit){panel="trp";trpForm(t.dataset.tedit||"");return}
+ if(t.id=="tcancel"){trpEd=null;if(tagV)panel=null;$("tmsg").textContent="";render();return}
+ if(t.id=="tdel"){const i=trips().findIndex(y=>y.tag==trpEd);if(i<0)return;const it=S.trips[i],wc=S.trip==it.tag,bw=S.buy;if(wc)tripCur(null,1);S.trips.splice(i,1);trpEd=null;if(tagV)panel=null;
   pushUndo("Deleted trip “"+it.name.slice(0,28)+"” (its purchases keep #"+it.tag+")",()=>{S.trips.splice(Math.min(i,S.trips.length),0,it);if(wc){S.trip=it.tag;if(bw)S.buy=bw}});save();render();return}
- {const tg=t.closest&&t.closest("[data-tag]");if(tg){q=q.trim().toLowerCase()=="#"+tg.dataset.tag?"":"#"+tg.dataset.tag;$("q").value=q;render();return}}
+ {const tg=t.closest&&t.closest("[data-tag]");if(tg){if(tagV==tg.dataset.tag)tagClose();else tagOpen(tg.dataset.tag);return}}
  if(t.id=="undo")doUndo();
  if(t.id=="sortd"){S.sd=(S.sd||"desc")=="asc"?"desc":"asc";save();render()}});
 document.addEventListener("change",e=>{const t=e.target;

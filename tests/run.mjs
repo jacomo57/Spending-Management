@@ -1117,11 +1117,18 @@ async function local() {
     await p.click('#tags [data-p="trp"]');
     await p.locator('[data-hg="milan"][data-hc="Eating out"]').uncheck(); await total(p, "₪ 150");
     eq(await p.evaluate(() => JSON.stringify(S.hide)), '{"milan":["Eating out"]}', "one category hidden");
-    await p.click('[data-topen="milan"]'); await text(p, "#trplist .tsum .n", "₪ 350"); await text(p, "#trplist", "₪ 300 of ₪ 200"); await text(p, "#pgtitle", "Milan");
-    await p.click("[data-tedit]"); eq(await p.inputValue("#tname"), "Milan", "form filled"); await p.fill("#tname", "Milano"); await p.click("#trpform button.pri");
-    eq(await p.evaluate(() => JSON.stringify(S.trips)), '[{"name":"Milano","tag":"milan","cats":{"Eating out":200}}]', "renamed, tag and budget kept");
-    await p.click("[data-trep]"); await text(p, "#report .rbig b", "₪ 350"); await p.click("#pgback"); await text(p, "#trplist .tsum .n", "₪ 350");
-    await p.click("[data-tdel]"); eq(await p.evaluate(() => S.trips.length), 0, "deleted"); await p.click("#undo"); eq(await p.evaluate(() => S.trips.length), 1, "undo");
+    // A trip's view: the main screen with only its rows, nothing hidden, its own budget, sorting and the report working as usual.
+    await p.click('[data-topen="milan"]'); await text(p, "#tagbar", "Milan"); await total(p, "₪ 350"); eq(await p.inputValue("#month"), "all", "the whole trip");
+    await text(p, "#cats", "of ₪ 200"); await text(p, "#budline", "₪ 150 over the ₪ 200 budget"); eq(await rows(p), 2, "only the trip's rows");
+    await p.selectOption("#sortf", "amt"); eq(await p.locator('#rows [data-f="desc"]').first().inputValue(), "Trattoria", "sorting works");
+    await p.click("#addp"); eq(await p.evaluate(() => tags(S.tx.at(-1)).join()), "milan", "added in the view gets the tag");
+    eq(await p.evaluate(() => { addPurchase(true); return tags(S.tx.at(-1)).join() }), "milan", "income added in the view too"); await p.evaluate(() => { S.tx.splice(-2); save(); render() });
+    await p.click("#repb"); await text(p, "#report .rbig b", "₪ 350"); await text(p, "#report", "only #milan"); await p.click("#pgback");
+    await p.click("#tagbar [data-tedit]"); eq(await p.inputValue("#tname"), "Milan", "form filled"); await p.fill("#tname", "Milano"); await p.click("#trpform button.pri");
+    eq(await p.evaluate(() => JSON.stringify(S.trips)), '[{"name":"Milano","tag":"milan","cats":{"Eating out":200}}]', "renamed, tag and budget kept"); await text(p, "#tagbar", "Milano");
+    await p.click("#tagback"); await total(p, "₪ 150"); eq(await p.inputValue("#month"), today.slice(0, 7), "back to the month you had");
+    await p.click('#tags [data-tag="milan"]'); await p.click("#tagbar [data-tedit]"); await p.click("#tdel");
+    eq(await p.evaluate(() => S.trips.length), 0, "deleted"); await p.click("#undo"); eq(await p.evaluate(() => S.trips.length), 1, "undo");
   });
   await test("one number rule (phone amount with a comma), impossible or month-first dates, the default card, at most 100 rows drawn", async () => {
     const p = await open("?local=1");
@@ -1270,8 +1277,8 @@ async function local() {
     await setField(p.locator(row + ' [data-f="note"]'), "#Trip food");
     await setField(p.locator('tr:has([data-f="desc"][value="Zara"]) [data-f="note"]'), "gift #trip #work");
     await text(p, '#tags [data-tag="trip"]', "₪ 200"); await text(p, '#tags [data-tag="work"]', "₪ 100");
-    await p.click('#tags [data-tag="work"]'); eq(await rows(p), 1, "rows tagged work"); await text(p, "#found", "1 found, ₪ 100");
-    await p.click('#tags [data-tag="work"]'); eq(await rows(p), 2, "rows with the tag filter off");
+    await p.click('#tags [data-tag="work"]'); await text(p, "#tagbar", "#work"); eq(await rows(p), 1, "a tag's view: only its rows"); await total(p, "₪ 100");
+    await p.click('#tags [data-tag="work"]'); eq(await p.isVisible("#tagbar"), false, "tapped again: back to everything"); eq(await rows(p), 2, "rows with the tag view closed");
     await p.click("#repb"); await text(p, "#report", "By tag"); await text(p, "#report", "#trip");
   });
   await test("just after midnight in Israel a new purchase and a recurring bill get that day's date", async () => {

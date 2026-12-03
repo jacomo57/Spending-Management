@@ -10,8 +10,8 @@ Last updated 2026-12-03. Project `C:\Claude\Spending Project`, branch `dev`, rem
 - Firebase sign-up stays ON on purpose (user decided 2026-11-23).
 
 ## Next (user decided 2026-12-03, in this order)
-- Trips: live 2026-12-03 (docs/spec.md "Trips"). A hidden trip leaves the budget too (user decided). User to check on the phone: More → Trips → + New trip, add a purchase, hide the tag with 👁.
-- Trips, left on purpose (review 2026-12-03): Compare and the trend strip ignore hiding; a trip's Report leaves the main screen on All months with Search #tag.
+- Trips: live 2026-12-03 (docs/spec.md "Trips" and "Trip / tag view"). Tapping a trip or a tag button shows the main screen with only its purchases. A hidden trip leaves the budget too (user decided). User to check on the phone: More → Trips → + New trip, add a purchase, open the trip, sort and filter it, ‹ Everything.
+- Trips, left on purpose: Compare and the trend strip on the main screen ignore hiding.
 - (3) PC redesign: later (ideas: two columns, side-panel pages, keyboard shortcuts, select many rows, drop a file to import, sticky totals).
 - User: press Reload on every device when "Update available" shows (an old version saves settings where the new one doesn't read them); check that the month start day now stays on both devices.
 - Optional, from the audit: Firebase console: password policy 10+ characters, a long random invite code, email enumeration protection on (Claude gives click-by-click steps on request).

@@ -21,7 +21,7 @@
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap" rel="stylesheet" crossorigin>
-<link rel="stylesheet" href="style.css?v=b82f805df4">
+<link rel="stylesheet" href="style.css?v=d82fca1fe7">
 </head>
 <body>
 <main>
@@ -151,7 +151,7 @@
    <h4>A trip</h4><p>More → Trips → + New trip. While a trip is current, every purchase you add (here, the + sheet or the phone) gets its #tag, in the trip's currency.</p>
    <h4>Why dates</h4><p>Optional. Statement rows imported later that fall inside the dates get the tag too, if they were paid in the trip's currency or on the cards you tick. Recurring bills never do. A trip with no end date ends when you switch it off.</p>
    <h4>Hide from the main screen</h4><p>Tap 👁 next to a tag, or untick it (or some of its categories) in Trips. The main screen's number, bars, list and budget leave it out; “Show” brings it back for a moment. Reports and the trip's page still count everything.</p>
-   <h4>A trip's page</h4><p>Tap the trip strip or the trip in Trips: its total, its own budget per category, totals by card, its purchases and a report.</p>
+   <h4>A trip's view</h4><p>Tap the trip strip, the trip in Trips or a tag's button: the main screen shows only that trip's or tag's purchases, with everything working as usual (sorting, search, categories, cards, Compare, Report). A trip's own budget replaces the monthly one there. What you add there gets the tag. “‹ Everything” (or Back) returns to where you were.</p>
   </div>
   <div class="how" data-h="rep" hidden>
    <h4>The report</h4><p>More → Report shows Spent, Income and Left over, then breakdowns by category, card, tag and merchant.</p>
@@ -225,7 +225,7 @@
     <div class="sub">While the trip is current, purchases you add get its #tag and are entered in this currency. With dates, statement rows imported later that fall inside them get the tag too, if they were paid in this currency or on the cards ticked here (any row when neither is set). Recurring bills never get it.</div>
     <div class="row" id="tcards"></div>
     <b>Trip budget (optional)</b><div class="grid" id="tbud"></div>
-    <div class="row"><button type="button" id="tcancel">Cancel</button><button class="pri">Save trip</button><span class="msg" id="tmsg" role="status"></span></div>
+    <div class="row"><button type="button" id="tcancel">Cancel</button><button class="pri">Save trip</button><button type="button" class="danger" id="tdel" hidden>Delete trip</button><span class="msg" id="tmsg" role="status"></span></div>
   </form>
 </div></div>
 
@@ -234,6 +234,7 @@
   <div class="grid" id="merlist"></div>
 </div></div>
 
+<div class="tagbar" id="tagbar" hidden></div>
 <div class="sum">
   <button class="trip wstrip" id="wstrip" hidden><span class="dot" aria-hidden="true"></span><span id="wst"></span></button>
   <div class="trip" id="trip" hidden role="status"></div>
@@ -282,7 +283,7 @@
  </form>
 </div>
 <div class="toast top" id="upd" hidden role="status"><span>Update available</span><button id="updgo">Reload</button></div>
-<script src="app.js?v=b82f805df4"></script>
-<script src="cloud.js?v=b82f805df4"></script>
+<script src="app.js?v=d82fca1fe7"></script>
+<script src="cloud.js?v=d82fca1fe7"></script>
 </body>
 </html>
