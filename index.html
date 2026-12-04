@@ -21,7 +21,7 @@
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap" rel="stylesheet" crossorigin>
-<link rel="stylesheet" href="style.css?v=98fa7852cc">
+<link rel="stylesheet" href="style.css?v=b38980e905">
 </head>
 <body>
 <main>
@@ -135,6 +135,7 @@
    <h4>Importing twice</h4><p>It is safe: copies already saved on that card are skipped, and a purchase you edited is not added back.</p>
    <h4>Categories</h4><p>Sorted by what the app learned, then by keywords, then by the file's own category. The rest stays in Other for you to sort.</p>
    <h4>Foreign statements</h4><p>Pick the currency next to the card rule. Each row is converted at its date's rate.</p>
+   <h4>Screenshots</h4><p>In Import, pick a screenshot of your card app's charges (the Max layout). The purchases are read on your phone, nothing is uploaded, and appear in the box below with their dates and euro amounts. Check them against the screenshot, then press Import and sort. Two overlapping screenshots import the shared rows twice.</p>
    <h4>Payslips</h4><p>Upload a PDF or picture; the net pay is added as income. Check the amount.</p>
    <h4>Phone purchases</h4><p>They merge with their statement row when the amount and date match.</p>
   </div>
@@ -189,7 +190,7 @@
 
 <div class="panel" id="p-imp" hidden><div class="grid">
   <div class="row"><input id="card" dir="auto" placeholder="Card name, e.g. Visa 1234" list="cardlist"><datalist id="cardlist"></datalist><select id="irule" aria-label="How this card counts"></select><select id="icur" aria-label="Currency of this statement"></select></div>
-  <div>Upload a card statement (Excel or CSV) or a payslip (PDF or picture), or paste the rows below.</div>
+  <div>Upload a card statement (Excel or CSV), a screenshot of your card app's charges, or a payslip (PDF or picture), or paste the rows below.</div>
   <div class="row"><button type="button" id="filebtn">Choose a file</button><input type="file" id="file" accept=".csv,.tsv,.txt,.xlsx,.xls,.pdf,image/*" hidden></div>
   <div class="row" id="slip" hidden><span id="sliptxt"></span><input type="date" id="slipdate" aria-label="Date the money arrived"><button class="pri" id="slipgo">Add as income</button></div>
   <textarea id="paste" placeholder="date,description,amount&#10;2026-11-03,Shufersal Deal,214.50"></textarea>
@@ -283,7 +284,7 @@
  </form>
 </div>
 <div class="toast top" id="upd" hidden role="status"><span>Update available</span><button id="updgo">Reload</button></div>
-<script src="app.js?v=98fa7852cc"></script>
-<script src="cloud.js?v=98fa7852cc"></script>
+<script src="app.js?v=b38980e905"></script>
+<script src="cloud.js?v=b38980e905"></script>
 </body>
 </html>

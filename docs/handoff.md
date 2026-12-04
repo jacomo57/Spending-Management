@@ -1,16 +1,17 @@
 # Handoff (living: rewritten at every handoff, history goes to `docs/archive.md`)
 
-Last updated 2026-12-03. Project `C:\Claude\Spending Project`, branch `dev`, remote jacomo57/Spending-Management. A session reads `CLAUDE.md` and this file only.
+Last updated 2026-12-04. Project `C:\Claude\Spending Project`, branch `dev`, remote jacomo57/Spending-Management. A session reads `CLAUDE.md` and this file only.
 
 ## Where things stand
 - Live (2026-12-03): settings sync per setting (`data/prefs`, docs/backend.md); rules published the same day. Before it, a phone that was asleep or offline and saved any setting undid the month start day set on the PC.
-- 73 tests pass (`npm test`, `failures: 0`). An import test once timed out and passed on rerun: watch for it.
+- 74 tests pass (`npm test`, `failures: 0`). Two flaky tests: an import test once timed out; the "own menus" test ("Split… from the menu splits: expected true, got false") fails about 1 run in 3, also on the code before the screenshot work. Rerun; fixing it is open.
 - User opens the app rarely, mostly on the phone; the PC is for development. Small, revertable commits on `dev`.
 - Hebrew interface is parked, but keep it possible (start/end, not left/right, in new CSS). "Partner owes" is dropped. Dropped 2026-11-21: "Hey Google" / Gemini triggers and anything needing a paid server function.
 - Firebase sign-up stays ON on purpose (user decided 2026-11-23).
 
 ## Next (user decided 2026-12-03, in this order)
 - Trips: live 2026-12-03 (docs/spec.md "Trips" and "Trip / tag view"). Tapping a trip or a tag button shows the main screen with only its purchases. A hidden trip leaves the budget too (user decided). User to check on the phone: More → Trips → + New trip, add a purchase, open the trip, sort and filter it, ‹ Main.
+- Screenshot import: live 2026-12-04 (docs/spec.md "Screenshot of a card app's charges"). Import → pick a screenshot of the Max charges list; rows land in the paste box to check, then Import and sort. Tuned to the Max layout only. User to check on the phone (speed, real screenshots); send a screenshot of another app (Isracard, Cal, bank) or one with Hebrew merchants to extend it.
 - Trips, left on purpose: Compare and the trend strip on the main screen ignore hiding.
 - (3) PC redesign: later (ideas: two columns, side-panel pages, keyboard shortcuts, select many rows, drop a file to import, sticky totals).
 - User: press Reload on every device when "Update available" shows (an old version saves settings where the new one doesn't read them); check that the month start day now stays on both devices.

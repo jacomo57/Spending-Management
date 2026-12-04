@@ -705,6 +705,20 @@ async function local() {
     await p.waitForFunction(() => /Couldn’t find the net pay/.test(document.getElementById("msg").textContent), null, { timeout: 120000 });
     eq(await p.locator("#slip").isVisible(), false, "no payslip row"); eq(await rows(p), 1, "rows");
   });
+  await test("screenshot of a card app's charges: the rows are read into the paste box and imported with their euro amounts", async () => {
+    // Max layout, right to left: amount on the left, merchant right-aligned with its date under it, then the foreign amount line. Made-up merchants.
+    const box = (top, side, t, st) => `<div style="position:absolute;top:${top}px;${side};${st || ""}">${t}</div>`;
+    const item = (y, amt, name, date, eur) => box(y, "left:30px", "₪" + amt, "font-size:34px;font-weight:bold") + box(y, "right:170px", name, "font-size:34px;font-weight:bold;direction:ltr") + box(y + 56, "right:170px", date, "font-size:30px") + box(y + 120, "right:170px", "סכום עסקה €" + eur, "font-size:30px");
+    const f = path.join(TMP, "charges.png"), g = await browser.newPage({ viewport: { width: 1000, height: 800 } });
+    await g.setContent(`<html dir="rtl"><body style="font-family:Arial;background:#fff">${box(40, "right:40px", "חיוב ב-02.12.26 סה\"כ: ₪1,208.04", "font-size:30px") + item(160, "1,176.64", "ZEBRA WORKS BERLIN DEU", "30.11.26", "321.00") + item(400, "31.40", "NORD KIOSK BERLIN DEU", "29.11.26", "8.60")}</body></html>`);
+    await g.screenshot({ path: f, type: "png" }); await g.close();
+    const p = await open("?local=1");
+    await p.locator("#p-imp").waitFor(); await p.fill("#card", "Max 1234"); await p.setInputFiles("#file", f);
+    await p.waitForFunction(() => /^Read \d/.test(document.getElementById("msg").textContent), null, { timeout: 120000 });
+    eq(await p.evaluate(() => JSON.stringify(parse($("paste").value).map(x => [x.date, x.amt, x.fx.c, x.fx.a]))), '[["2026-11-30",1176.64,"EUR",321],["2026-11-29",31.4,"EUR",8.6]]', "amounts, dates and euro amounts");
+    eq(await p.evaluate(() => parse($("paste").value).map(x => /^(ZEBRA WORKS|NORD KIOSK) BERLIN DEU$/.test(x.desc)).join()), "true,true", "merchant names");
+    await p.click("#go"); eq(await rows(p), 2, "rows imported"); eq(await p.evaluate(() => S.tx.filter(t => t.fx && t.fx.c == "EUR").length), 2, "euro rows");
+  });
   await test("payslip as pasted text, and a PDF that is not a payslip", async () => {
     const p = await open("?local=1");
     await p.locator("#p-imp").waitFor();
