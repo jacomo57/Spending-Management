@@ -375,89 +375,88 @@ async function pdfItems(buf){const L=await loadPdf(),task=L.getDocument({data:bu
   tc.items.forEach(i=>{const s=(i.str||"").replace(/₪/g,"").trim();if(s)out.push({s,x:i.transform[4]+(i.width||0)/2,y:i.transform[5],h:i.height||10,p})})}}
  finally{task.destroy().catch(()=>{})}
  return out}
-// A picture of a payslip (photo or screenshot): the text is recognised inside the browser (tesseract.js with its Hebrew data, in
-// vendor/, loaded on first use); the picture is not sent anywhere. A large photo is shrunk first so a phone finishes in reasonable time.
-// Each recognised word becomes a piece placed on its text line, so slip() reads it the same way as a PDF.
-// Digits beside Hebrew are often misread in the full-page pass, so every number on a row that holds "נטו" or "לתשלום" is read a second
-// time on its own: cut out, enlarged, digits only. A number the first pass already read as a proper amount is kept as it is.
-// The user still sees the amount and confirms it before anything is added.
+// Pictures (a payslip photo or screenshot, a screenshot of a card app's charges): ONE reader for all of them. The text is recognised inside the
+// browser (tesseract.js with its Hebrew and English data, in vendor/, loaded on first use); the picture is not sent anywhere. A large picture is
+// shrunk first so a phone finishes in reasonable time. readPicture() gives page(lang): the lines of a full-page pass with word boxes (a statement
+// screenshot needs "heb+eng" for its Latin names; a payslip needs "heb" alone, because with English too the label "נטו" came out as "101"), and
+// read(): a second read of one box cut out and enlarged (digits only, or English only), because a page pass garbles numbers beside Hebrew and
+// mixes letters in Latin names. shotRows() and payItems() below each turn the lines into what they are looking for.
 function loadOcr(){return window.Tesseract?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement("script");s.src="vendor/tesseract.min.js";s.onload=ok;s.onerror=no;document.head.appendChild(s)})}
-async function imgItems(f){await loadOcr();const bm=await createImageBitmap(f),k=Math.min(1,2600/Math.max(bm.width,bm.height));
- // cut(x,y,w,h,z): that part of the picture (in the shrunk picture's coordinates) on a white canvas, enlarged z times.
- const cut=(x,y,w,h,z)=>{const c=document.createElement("canvas");c.width=Math.max(1,Math.round(w*z));c.height=Math.max(1,Math.round(h*z));const g=c.getContext("2d");g.fillStyle="#fff";g.fillRect(0,0,c.width,c.height);g.drawImage(bm,x/k,y/k,w/k,h/k,0,0,c.width,c.height);return c};
- const W=bm.width*k,H=bm.height*k,src=cut(0,0,W,H,1),at=u=>new URL(u,location.href).href;
- let w=null;
- try{w=await Tesseract.createWorker("heb",1,{workerPath:at("vendor/worker.min.js"),corePath:at("vendor/tesseract-core-lstm.wasm.js"),langPath:at("vendor"),workerBlobURL:false});
-  const r=await w.recognize(src,{},{blocks:true}),out=[];
-  (r.data.blocks||[]).forEach(b=>b.paragraphs.forEach(p=>p.lines.forEach(l=>{const y=-(l.bbox.y0+l.bbox.y1)/2,h=l.bbox.y1-l.bbox.y0;
-   l.words.forEach(x=>{const s=x.text.replace(/^[^\dא-ת]+|[^\dא-ת]+$/g,"");if(s)out.push({s,x:(x.bbox.x0+x.bbox.x1)/2,y,h,p:1,b:x.bbox})})})));
-  const lab=out.filter(i=>/נטו|לתשלום/.test(i.s)),isN=i=>/\d/.test(i.s)&&!/[א-ת]/.test(i.s),nums=[];
-  // Pieces of one number that the first pass split ("9" and "147.00") are joined into one box before the second read.
-  out.filter(i=>isN(i)&&!MONEY.test(i.s)&&lab.some(l=>Math.abs(l.y-i.y)<=l.h*1.5)).sort((p,q)=>q.y-p.y||p.b.x0-q.b.x0).forEach(i=>{const n=nums[nums.length-1];
-   if(n&&n.y==i.y&&i.b.x0-n.b.x1<i.h){n.b={x0:n.b.x0,y0:Math.min(n.b.y0,i.b.y0),x1:i.b.x1,y1:Math.max(n.b.y1,i.b.y1)};n.x=(n.b.x0+n.b.x1)/2;i.s=""}else nums.push(i)});
-  if(nums.length){await w.reinitialize("eng");await w.setParameters({tessedit_char_whitelist:"0123456789.,",tessedit_pageseg_mode:"7"});
-   for(const i of nums){const h=i.b.y1-i.b.y0,px=h*.5,py=h*.4,x=Math.max(0,i.b.x0-px),y=Math.max(0,i.b.y0-py);
-    const t=(await w.recognize(cut(x,y,Math.min(W,i.b.x1+px)-x,Math.min(H,i.b.y1+py)-y,Math.max(1,Math.min(6,44/h))))).data.text.replace(/\s+/g,"").replace(/^[.,]+|[.,]+$/g,"");
-    // A comma is easily read as a point ("8.640.00", "8.640"): a mark before two final digits is the decimal point, marks before
-    // groups of three only group.
-    const d=t.match(/^(\d[\d.,]*)[.,](\d{2})$/),n=d?d[1].replace(/[.,]/g,"")+"."+d[2]:/^\d{1,3}([.,]\d{3})+$/.test(t)?t.replace(/\./g,","):t;
-    if(n)i.s=n}}
-  return out.filter(i=>i.s).map(({s,x,y,h,p})=>({s,x,y,h,p}))}
- finally{bm.close();if(w)w.terminate()}}
+// Amount text from a digits-only read. A comma is easily read as a point ("8.640.00", "8.640"): a mark before two final digits is the decimal
+// point, marks before groups of three only group.
+function money(t){t=t.replace(/\s+/g,"").replace(/^[.,]+|[.,]+$/g,"");const d=t.match(/^(\d[\d.,]*)[.,](\d{2})$/);return d?d[1].replace(/[.,]/g,"")+"."+d[2]:/^\d{1,3}([.,]\d{3})+$/.test(t)?t.replace(/\./g,","):t}
+// Returns {W,H,page(lang) -> [{y0,y1,t,ws:[{s,x0,y0,x1,y1}]}] top to bottom, read(x,y,w,h,zoom,{digits,psm}) -> text, close()}. Coordinates are in the shrunk picture.
+async function readPicture(f){await loadOcr();const bm=await createImageBitmap(f),k=Math.min(1,3200/Math.max(bm.width,bm.height)),W=Math.round(bm.width*k),H=Math.round(bm.height*k);
+ // cut(x,y,w,h,z): that part of the picture on a white canvas, enlarged z times.
+ const cut=(x,y,w,h,z)=>{x=Math.max(0,x);y=Math.max(0,y);w=Math.min(W-x,w);h=Math.min(H-y,h);const c=document.createElement("canvas");c.width=Math.max(1,Math.round(w*z));c.height=Math.max(1,Math.round(h*z));const g=c.getContext("2d");g.fillStyle="#fff";g.fillRect(0,0,c.width,c.height);g.drawImage(bm,x/k,y/k,w/k,h/k,0,0,c.width,c.height);return c};
+ const at=u=>new URL(u,location.href).href,pages={};let w=null,lang="",cfg="";
+ const close=()=>{bm.close();if(w)w.terminate()};
+ // The worker is made for the first language and switched with reinitialize; a change of language starts the settings over.
+ const use=async l=>{if(lang==l)return;if(w)await w.reinitialize(l);else w=await Tesseract.createWorker(l,1,{workerPath:at("vendor/worker.min.js"),corePath:at("vendor/tesseract-core-lstm.wasm.js"),langPath:at("vendor"),workerBlobURL:false});lang=l;cfg=""};
+ try{
+  const page=async l=>{if(!pages[l]){await use(l);await w.setParameters({tessedit_char_whitelist:"",tessedit_pageseg_mode:"6"});cfg="";
+    const r=await w.recognize(cut(0,0,W,H,1),{},{blocks:true}),lines=[];
+    (r.data.blocks||[]).forEach(b=>b.paragraphs.forEach(p=>p.lines.forEach(l=>{const ws=l.words.map(x=>({s:x.text.replace(/[\u200e\u200f]/g,"").trim(),x0:x.bbox.x0,y0:x.bbox.y0,x1:x.bbox.x1,y1:x.bbox.y1})).filter(x=>x.s);
+     if(ws.length)lines.push({y0:l.bbox.y0,y1:l.bbox.y1,ws,t:ws.map(x=>x.s).join(" ")})})));
+    pages[l]=lines.sort((a,b)=>a.y0-b.y0)}
+   return pages[l]};
+  // The second reads use the English data only (digits, or Latin names).
+  const read=async(x,y,bw,bh,z,o)=>{await use("eng");const c=(o.digits||"")+"|"+(o.psm||"7");if(c!=cfg){await w.setParameters({tessedit_char_whitelist:o.digits||"",tessedit_pageseg_mode:o.psm||"7"});cfg=c}
+   return (await w.recognize(cut(x,y,bw,bh,z))).data.text};
+  return{W,H,page,read,close}}
+ catch(e){close();throw e}}
 // A screenshot of a card app's charges list, read right to left, two layouts so far: Max (merchant, then the date, then a "סכום עסקה €x"
 // line under a foreign purchase) and the Platina Mastercard list (merchant, then the date, "בוצע בחו"ל" beside the date for a purchase abroad,
-// a purple "הנחה" line that is ignored; the amount is always in shekels). Read in the browser like a payslip picture; the rows come back as
-// the tab-separated text the importer already reads, to be checked in the paste box. {n:0} when no list is found.
-// A row = a line with a number in the left 29% and text to its right (not a "סה"כ" total); its date is read from a crop under it.
-// Why the second reads: the Hebrew+English page pass garbles amounts (they sit beside the ₪ sign), loses some dates and mixes letters in Latin
-// names ("IT0006" came out as "0006דו"), so each amount and date is cut out and read as digits only, and each Latin name as English only.
+// a purple "הנחה" line that is ignored; the amount is always in shekels). The rows come back as the tab-separated text the importer already
+// reads, to be checked in the paste box. {n:0} when no list is found.
+// A row = a line with a number in the left 29% and text to its right (not a "סה"כ" total); its date is read from a crop under it, its amount
+// from a crop of the left part of its line, a Latin name from a crop of its own ("IT0006" came out of the page pass as "0006דו").
 // A purchase abroad with no euro line gets the currency of the trip (with a currency) whose dates cover it, and a foreign amount worked out at
 // that day's rate (the shekel amount stays the one counted); with no such trip it stays a plain shekel purchase.
 // shortcut: tuned to these layouts; another app's list may find no rows (then the picture is tried as a payslip), send a sample to extend it.
-async function shotText(f){await loadOcr();const bm=await createImageBitmap(f),k=Math.min(1,3200/Math.max(bm.width,bm.height)),W=Math.round(bm.width*k),H=Math.round(bm.height*k);
- const cut=(x,y,w,h,z)=>{x=Math.max(0,x);y=Math.max(0,y);w=Math.min(W-x,w);h=Math.min(H-y,h);const c=document.createElement("canvas");c.width=Math.max(1,Math.round(w*z));c.height=Math.max(1,Math.round(h*z));const g=c.getContext("2d");g.fillStyle="#fff";g.fillRect(0,0,c.width,c.height);g.drawImage(bm,x/k,y/k,w/k,h/k,0,0,c.width,c.height);return c};
- const at=u=>new URL(u,location.href).href,LEFT=.29*W,LET=/[A-Za-zא-ת]/;let w=null;
- try{w=await Tesseract.createWorker("heb+eng",1,{workerPath:at("vendor/worker.min.js"),corePath:at("vendor/tesseract-core-lstm.wasm.js"),langPath:at("vendor"),workerBlobURL:false});
-  const r=await w.recognize(cut(0,0,W,H,1),{},{blocks:true}),L=[];
-  (r.data.blocks||[]).forEach(b=>b.paragraphs.forEach(p=>p.lines.forEach(l=>{const ws=l.words.map(x=>({s:x.text.replace(/[\u200e\u200f]/g,"").trim(),x0:x.bbox.x0,x1:x.bbox.x1})).filter(x=>x.s);
-   if(ws.length)L.push({y0:l.bbox.y0,y1:l.bbox.y1,ws,t:ws.map(x=>x.s).join(" ")})})));
-  L.sort((a,b)=>a.y0-b.y0);
-  // The phone's status bar (top 5%) and menu bar (bottom 6%) are not part of the list.
-  const TOT=/סה.{1,2}כ|חיוב ב/,SIDE=/בוצע|חו|הנחה|סכום/,rows=[];let cur=null,prev=null,d4="";
-  for(const l of L.filter(l=>l.y1>.05*H&&l.y0<.94*H)){
-   if(!TOT.test(l.t)&&l.ws.some(x=>x.x1<LEFT&&/[\d₪]/.test(x.s))&&l.ws.some(x=>x.x0>=LEFT&&LET.test(x.s)))rows.push(cur={main:l,lines:[l],band:[],go:true});
-   else if(cur){cur.band.push(l);
-    // Under the merchant line, a line close to it and with words is its second line ("MILANO ITA").
-    if(cur.go&&!SIDE.test(l.t)&&l.y0-prev.y1<1.3*(l.y1-l.y0)&&l.ws.some(x=>x.x0>=LEFT&&/[A-Za-zא-ת]{2}/.test(x.s)))cur.lines.push(l);else cur.go=false}
-   else if(!d4){const m=/(?:^|\s)(\d{4})(?:\s|$)/.exec(l.t);if(m&&/[א-ת]/.test(l.t))d4=m[1]}
-   prev=l}
-  if(!rows.length)return{n:0};
-  await w.reinitialize("eng");
-  await w.setParameters({tessedit_char_whitelist:"0123456789./",tessedit_pageseg_mode:"6"});
-  rows.forEach((x,i)=>{const nx=rows[i+1];x.y2=Math.min(nx?nx.main.y0-4:H,.94*H,x.main.y1+300)});
-  for(const x of rows){const y=x.main.y1+6;if(x.y2-y<20)continue;
-   const m=/(\d{1,2})\.(\d{2})\.(20\d{2}|\d{2})/.exec((await w.recognize(cut(LEFT,y,W-LEFT,x.y2-y,1))).data.text);x.d=m?date(m[0]):null}
-  await w.setParameters({tessedit_char_whitelist:"",tessedit_pageseg_mode:"7"});
-  for(const x of rows){x.name=[];for(const l of x.lines){const lw=l.ws.filter(i=>i.x0>=LEFT&&LET.test(i.s));if(!lw.length)continue;
-    // Words right of the last one with letters are the category icon, misread as digits.
-    const R=Math.max(...lw.map(i=>i.x1)),ws=l.ws.filter(i=>i.x0>=LEFT&&i.x0<R),x0=Math.min(...ws.map(i=>i.x0));
-    // Latin: read again from a crop of its own. Hebrew (right to left): the first pass words, right word first.
-    let t=ws.filter(i=>/[A-Za-z]/.test(i.s)).length*2>ws.length?(await w.recognize(cut(x0-8,l.y0-6,R-x0+16,l.y1-l.y0+12,1))).data.text:ws.sort((a,b)=>b.x0-a.x0).map(i=>i.s).join(" ");
-    // a store code such as "IT0006" is read with letter O's ("ITOOO6"): after up to two letters, an O inside digits is a zero
-    t=t.replace(/[\u200e\u200f\t]/g," ").replace(/\s+/g," ").trim().split(" ").map(z=>/\d/.test(z)&&/^[A-Z]{0,2}[O\d]+$/.test(z)?z.replace(/^([A-Z]{0,2})([O\d]+)$/,(_,a,b)=>a+b.replace(/O/g,"0")):z).join(" ");if(t)x.name.push(t)}}
-  await w.setParameters({tessedit_char_whitelist:"0123456789.,",tessedit_pageseg_mode:"7"});
-  for(const x of rows){const l=x.main,h=l.y1-l.y0,t=(await w.recognize(cut(0,l.y0-8,LEFT,h+16,Math.max(1,Math.min(4,60/h))))).data.text.replace(/\s+/g,"").replace(/^[.,]+|[.,]+$/g,"");
-   // A comma is easily read as a point: a mark before two final digits is the decimal point, marks before groups of three only group.
-   const d=t.match(/^(\d[\d.,]*)[.,](\d{2})$/);x.amt=d?+(d[1].replace(/[.,]/g,"")+"."+d[2]):0;
-   const fl=x.band.find(l=>/סכום\s*עסקה/.test(l.t)&&/[€$£]\s*\d/.test(l.t)),fm=fl&&/([€$£])\s*(\d[\d,]*(?:\.\d+)?)/.exec(fl.t);if(fm)x.fx={c:{"€":"EUR","$":"USD","£":"GBP"}[fm[1]],a:num(fm[2])};
-    x.abroad=x.band.some(l=>!x.lines.includes(l)&&/חו/.test(l.t)&&l.y0-x.main.y1<250)}
-  const ok=rows.filter(x=>x.amt>0&&x.name.length&&x.d);let est=0,kept=0,trip=null;
-  for(const x of ok)if(x.abroad&&!x.fx){const y=trips().find(y=>y.cur&&y.cur!=homeC()&&y.from&&x.d>=y.from&&x.d<=(y.to||"9999")),r=y&&await getRate(y.cur,homeC(),x.d);
-   if(r){x.fx={c:y.cur,a:Math.round(x.amt/r*100)/100};est++;trip=y}else kept++}
-  // skip counts the rows with an amount or a date but not all three parts, so a missed purchase is not silent (a line with neither, such as the
-  // month tabs, is not a purchase)
-  return{n:ok.length,skip:rows.filter(x=>(x.amt>0||x.d)&&!ok.includes(x)).length,est,kept,trip,d4,text:ok.length?["תאריך עסקה","שם בית העסק","סכום חיוב","סכום עסקה","מטבע עסקה"].join("\t")+"\n"+ok.map(x=>[x.d,x.name.join(" "),x.amt,x.fx?x.fx.a:"",x.fx?x.fx.c:""].join("\t")).join("\n"):""}}
- finally{bm.close();if(w)w.terminate()}}
+async function shotRows(P){const {W,H}=P,LEFT=.29*W,LET=/[A-Za-zא-ת]/,L=await P.page("heb+eng");
+ // The phone's status bar (top 5%) and menu bar (bottom 6%) are not part of the list.
+ const TOT=/סה.{1,2}כ|חיוב ב/,SIDE=/בוצע|חו|הנחה|סכום/,rows=[];let cur=null,prev=null,d4="";
+ for(const l of L.filter(l=>l.y1>.05*H&&l.y0<.94*H)){
+  if(!TOT.test(l.t)&&l.ws.some(x=>x.x1<LEFT&&/[\d₪]/.test(x.s))&&l.ws.some(x=>x.x0>=LEFT&&LET.test(x.s)))rows.push(cur={main:l,lines:[l],band:[],go:true});
+  else if(cur){cur.band.push(l);
+   // Under the merchant line, a line close to it and with words is its second line ("MILANO ITA").
+   if(cur.go&&!SIDE.test(l.t)&&l.y0-prev.y1<1.3*(l.y1-l.y0)&&l.ws.some(x=>x.x0>=LEFT&&/[A-Za-zא-ת]{2}/.test(x.s)))cur.lines.push(l);else cur.go=false}
+  else if(!d4){const m=/(?:^|\s)(\d{4})(?:\s|$)/.exec(l.t);if(m&&/[א-ת]/.test(l.t))d4=m[1]}
+  prev=l}
+ if(!rows.length)return{n:0};
+ rows.forEach((x,i)=>{const nx=rows[i+1];x.y2=Math.min(nx?nx.main.y0-4:H,.94*H,x.main.y1+300)});
+ for(const x of rows){const y=x.main.y1+6;if(x.y2-y<20)continue;
+  const m=/(\d{1,2})\.(\d{2})\.(20\d{2}|\d{2})/.exec(await P.read(LEFT,y,W-LEFT,x.y2-y,1,{digits:"0123456789./",psm:"6"}));x.d=m?date(m[0]):null}
+ for(const x of rows){x.name=[];for(const l of x.lines){const lw=l.ws.filter(i=>i.x0>=LEFT&&LET.test(i.s));if(!lw.length)continue;
+   // Words right of the last one with letters are the category icon, misread as digits.
+   const R=Math.max(...lw.map(i=>i.x1)),ws=l.ws.filter(i=>i.x0>=LEFT&&i.x0<R),x0=Math.min(...ws.map(i=>i.x0));
+   // Latin: read again from a crop of its own. Hebrew (right to left): the page pass words, right word first.
+   let t=ws.filter(i=>/[A-Za-z]/.test(i.s)).length*2>ws.length?await P.read(x0-8,l.y0-6,R-x0+16,l.y1-l.y0+12,1,{}):ws.sort((a,b)=>b.x0-a.x0).map(i=>i.s).join(" ");
+   // a store code such as "IT0006" is read with letter O's ("ITOOO6"): after up to two letters, an O inside digits is a zero
+   t=t.replace(/[‎‏\t]/g," ").replace(/\s+/g," ").trim().split(" ").map(z=>/\d/.test(z)&&/^[A-Z]{0,2}[O\d]+$/.test(z)?z.replace(/^([A-Z]{0,2})([O\d]+)$/,(_,a,b)=>a+b.replace(/O/g,"0")):z).join(" ");if(t)x.name.push(t)}}
+ for(const x of rows){const l=x.main,h=l.y1-l.y0,a=money(await P.read(0,l.y0-8,LEFT,h+16,Math.max(1,Math.min(4,60/h)),{digits:"0123456789.,",psm:"7"}));x.amt=/^\d+\.\d{2}$/.test(a)?+a:0;
+  const fl=x.band.find(l=>/סכום\s*עסקה/.test(l.t)&&/[€$£]\s*\d/.test(l.t)),fm=fl&&/([€$£])\s*(\d[\d,]*(?:\.\d+)?)/.exec(fl.t);if(fm)x.fx={c:{"€":"EUR","$":"USD","£":"GBP"}[fm[1]],a:num(fm[2])};
+  x.abroad=x.band.some(l=>!x.lines.includes(l)&&/חו/.test(l.t)&&l.y0-x.main.y1<250)}
+ const ok=rows.filter(x=>x.amt>0&&x.name.length&&x.d);let est=0,kept=0,trip=null;
+ for(const x of ok)if(x.abroad&&!x.fx){const y=trips().find(y=>y.cur&&y.cur!=homeC()&&y.from&&x.d>=y.from&&x.d<=(y.to||"9999")),r=y&&await getRate(y.cur,homeC(),x.d);
+  if(r){x.fx={c:y.cur,a:Math.round(x.amt/r*100)/100};est++;trip=y}else kept++}
+ // skip counts the rows with an amount or a date but not all three parts, so a missed purchase is not silent (a line with neither, such as the
+ // month tabs, is not a purchase)
+ return{n:ok.length,skip:rows.filter(x=>(x.amt>0||x.d)&&!ok.includes(x)).length,est,kept,trip,d4,text:ok.length?["תאריך עסקה","שם בית העסק","סכום חיוב","סכום עסקה","מטבע עסקה"].join("\t")+"\n"+ok.map(x=>[x.d,x.name.join(" "),x.amt,x.fx?x.fx.a:"",x.fx?x.fx.c:""].join("\t")).join("\n"):""}}
+// A payslip picture: each recognised word becomes a piece placed on its text line, so slip() reads it the same way as a PDF.
+// Digits beside Hebrew are often misread in the page pass, so every number on a row that holds "נטו" or "לתשלום" is read a second
+// time on its own (digits only). A number the page pass already read as a proper amount is kept as it is.
+// The user still sees the amount and confirms it before anything is added.
+async function payItems(P){const out=[];
+ (await P.page("heb")).forEach(l=>{const y=-(l.y0+l.y1)/2,h=l.y1-l.y0;l.ws.forEach(x=>{const s=x.s.replace(/^[^\dא-ת]+|[^\dא-ת]+$/g,"");if(s)out.push({s,x:(x.x0+x.x1)/2,y,h,p:1,b:{x0:x.x0,y0:x.y0,x1:x.x1,y1:x.y1}})})});
+ const lab=out.filter(i=>/נטו|לתשלום/.test(i.s)),isN=i=>/\d/.test(i.s)&&!/[א-ת]/.test(i.s),nums=[];
+ // Pieces of one number that the page pass split ("9" and "147.00") are joined into one box before the second read.
+ out.filter(i=>isN(i)&&!MONEY.test(i.s)&&lab.some(l=>Math.abs(l.y-i.y)<=l.h*1.5)).sort((p,q)=>q.y-p.y||p.b.x0-q.b.x0).forEach(i=>{const n=nums[nums.length-1];
+  if(n&&n.y==i.y&&i.b.x0-n.b.x1<i.h){n.b={x0:n.b.x0,y0:Math.min(n.b.y0,i.b.y0),x1:i.b.x1,y1:Math.max(n.b.y1,i.b.y1)};n.x=(n.b.x0+n.b.x1)/2;i.s=""}else nums.push(i)});
+ for(const i of nums){const h=i.b.y1-i.b.y0,px=h*.5,py=h*.4,x=Math.max(0,i.b.x0-px),y=Math.max(0,i.b.y0-py);
+  const n=money(await P.read(x,y,Math.min(P.W,i.b.x1+px)-x,Math.min(P.H,i.b.y1+py)-y,Math.max(1,Math.min(6,44/h)),{digits:"0123456789.,",psm:"7"}));if(n)i.s=n}
+ return out.filter(i=>i.s).map(({s,x,y,h,p})=>({s,x,y,h,p}))}
 let slipP=null;
 function slipShow(s){slipP=s;$("slip").hidden=!s;if(!s)return;
  $("sliptxt").innerHTML="Payslip"+(s.month?" "+esc(s.month):"")+" · net pay <b>"+fmt(s.net)+"</b> · arrived on";$("slipdate").value=s.date||ymd()}
@@ -470,9 +469,9 @@ function slipAdd(){const s=slipP,d=$("slipdate").value;if(!s)return;if(!d){$("ms
 let readN=0;
 function readFile(f){const m=$("msg"),r=new FileReader(),my=++readN;slipShow(null);
  if(/^image\//.test(f.type)||/\.(jpe?g|png|webp|bmp)$/i.test(f.name)){m.textContent="Reading the picture… this can take up to a minute.";
-  return shotText(f).catch(()=>({n:0})).then(sh=>{if(my!=readN)return;if(sh.n){$("file").value="";$("paste").value=sh.text;const c=$("card");if(sh.d4&&(!c.value.trim()||c.value==autoCard)){c.value=autoCard=byDigits(CL,sh.d4)||"Card "+sh.d4;impRule()}
+  return readPicture(f).then(async P=>{try{const sh=await shotRows(P).catch(()=>({n:0}));if(my!=readN)return;if(sh.n){$("file").value="";$("paste").value=sh.text;const c=$("card");if(sh.d4&&(!c.value.trim()||c.value==autoCard)){c.value=autoCard=byDigits(CL,sh.d4)||"Card "+sh.d4;impRule()}
     m.textContent="Read "+sh.n+" purchase"+(sh.n==1?"":"s")+" from the picture"+(sh.skip?" ("+sh.skip+" skipped: date, amount or name unclear)":"")+(sh.est?". "+sh.est+" done abroad: set to "+sh.trip.cur+" from the trip "+sh.trip.name+", the foreign amount is worked out at that day's rate":"")+(sh.kept?". "+sh.kept+" done abroad stay in "+homeC()+" (no trip with a currency covers the date, or no exchange rate)":"")+". Check the card and the rows against the screenshot, then press Import and sort.";return}
-   return imgItems(f).then(it=>{if(my!=readN)return;const s=slip(it);$("file").value="";m.textContent=s?"Check the amount against the payslip before adding it.":"Couldn’t find the net pay (נטו לתשלום) in that picture. Try a sharper, straight picture, or use + Add income and type the amount.";slipShow(s)})}).catch(()=>{if(my!=readN)return;$("file").value="";m.textContent="Couldn’t read that picture."})}
+   const s=slip(await payItems(P));if(my!=readN)return;$("file").value="";m.textContent=s?"Check the amount against the payslip before adding it.":"Couldn’t find the net pay (נטו לתשלום) in that picture. Try a sharper, straight picture, or use + Add income and type the amount.";slipShow(s)}finally{P.close()}}).catch(()=>{if(my!=readN)return;$("file").value="";m.textContent="Couldn’t read that picture."})}
  if(/\.pdf$/i.test(f.name)){m.textContent="Reading the file…";
   r.onload=()=>pdfItems(r.result).then(it=>{if(my!=readN)return;const s=slip(it);$("file").value="";m.textContent=s?"":it.length?"Couldn’t find the net pay (נטו לתשלום) in that PDF. Card statements import from Excel or CSV.":"That PDF has no text to read (a scan). Save the page as a picture and pick that instead.";slipShow(s)})
    .catch(e=>{if(my!=readN)return;$("file").value="";m.textContent=e&&e.name=="PasswordException"?"That PDF is locked with a password. Open it, copy its text and paste it below, or save a copy without the password.":"Couldn’t read that PDF."});
