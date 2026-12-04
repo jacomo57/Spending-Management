@@ -13,11 +13,8 @@ concurrency:
   group: pages
   cancel-in-progress: true
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - name: Copy the app files
@@ -32,5 +29,13 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
+  # A separate job: deploying in the same job right after the upload sometimes failed with "No artifacts named github-pages" (the artifact was not yet visible).
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - id: deployment
         uses: actions/deploy-pages@v4
