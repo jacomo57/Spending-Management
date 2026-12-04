@@ -719,6 +719,26 @@ async function local() {
     eq(await p.evaluate(() => parse($("paste").value).map(x => /^(ZEBRA WORKS|NORD KIOSK) BERLIN DEU$/.test(x.desc)).join()), "true,true", "merchant names");
     await p.click("#go"); eq(await rows(p), 2, "rows imported"); eq(await p.evaluate(() => S.tx.filter(t => t.fx && t.fx.c == "EUR").length), 2, "euro rows");
   });
+  await test("screenshot of the Platina list: Hebrew names, the card from the heading, a purchase abroad takes the trip's currency, the discount line is ignored", async () => {
+    // Amount on the left in shekels; merchant right-aligned with its date under it; "בוצע בחו"ל" beside the date of a purchase abroad. Made-up merchants.
+    const box = (top, side, t, st) => `<div style="position:absolute;top:${top}px;${side};${st || ""}">${t}</div>`;
+    const item = (y, amt, name, date, extra) => box(y, "left:40px", "₪" + amt, "font-size:34px") + box(y, "right:60px", name, "font-size:34px") + box(y + 60, "right:60px", date, "font-size:34px") + (extra || "");
+    const f = path.join(TMP, "platina.png"), g = await browser.newPage({ viewport: { width: 1000, height: 1300 } });
+    await g.setContent(`<html dir="rtl"><body style="font-family:Arial;background:#fff">${box(80, "right:60px", "<b>פלטינה מסטרקארד 0599</b>", "font-size:34px")
+      + item(220, "40.00", "פרחי הגליל", "03.12.26") + box(380, "right:60px", "<b>סה\"כ עסקאות שטרם נקלטו:</b>", "font-size:34px") + box(380, "left:40px", "<b>₪40.00</b>", "font-size:34px")
+      + item(560, "75.66", "מאפיית הדקל", "03.12.26") + item(780, "342.00", "חנות הספרים דן", "03.12.26")
+      + item(1000, "58.40", "<span style='direction:ltr;unicode-bidi:embed'>ZETA AIRPORT SHOP</span>", "02.12.26 <span style='color:#888;font-size:28px'>בוצע בחו\"ל</span>", box(1115, "left:40px", "<span style='color:#7b3fe4'>הנחה ₪1.18</span>", "font-size:30px"))}</body></html>`);
+    await g.screenshot({ path: f, type: "png" }); await g.close();
+    const p = await open("?local=1");
+    await p.route("https://api.frankfurter.dev/**", r => r.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ rates: { ILS: 4 } }) }));
+    await p.locator("#p-imp").waitFor(); await p.evaluate(() => { S.trips = [{ name: "Rome", tag: "rome", from: "2026-12-01", to: "2026-12-02", cur: "EUR" }] });
+    await p.setInputFiles("#file", f);
+    await p.waitForFunction(() => /^Read \d/.test(document.getElementById("msg").textContent), null, { timeout: 120000 });
+    eq(await p.evaluate(() => JSON.stringify(parse($("paste").value).map(x => [x.date, x.amt, x.fx ? x.fx.c + x.fx.a : ""]))), '[["2026-12-03",40,""],["2026-12-03",75.66,""],["2026-12-03",342,""],["2026-12-02",58.4,"EUR14.6"]]', "dates, shekel amounts, the trip's currency on the one abroad");
+    eq(await p.evaluate(() => parse($("paste").value).map(x => x.desc).join("|")), "פרחי הגליל|מאפיית הדקל|חנות הספרים דן|ZETA AIRPORT SHOP", "names");
+    eq(await p.inputValue("#card"), "Card 0599", "card from the heading"); await text(p, "#msg", "set to EUR from the trip Rome");
+    await p.click("#go"); eq(await rows(p), 4, "rows imported"); eq(await p.evaluate(() => tags(S.tx.find(t => t.desc == "ZETA AIRPORT SHOP")).join()), "rome", "the trip tags it");
+  });
   await test("payslip as pasted text, and a PDF that is not a payslip", async () => {
     const p = await open("?local=1");
     await p.locator("#p-imp").waitFor();

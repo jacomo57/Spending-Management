@@ -21,7 +21,7 @@
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap" rel="stylesheet" crossorigin>
-<link rel="stylesheet" href="style.css?v=b38980e905">
+<link rel="stylesheet" href="style.css?v=aa9c236db4">
 </head>
 <body>
 <main>
@@ -135,7 +135,7 @@
    <h4>Importing twice</h4><p>It is safe: copies already saved on that card are skipped, and a purchase you edited is not added back.</p>
    <h4>Categories</h4><p>Sorted by what the app learned, then by keywords, then by the file's own category. The rest stays in Other for you to sort.</p>
    <h4>Foreign statements</h4><p>Pick the currency next to the card rule. Each row is converted at its date's rate.</p>
-   <h4>Screenshots</h4><p>In Import, pick a screenshot of your card app's charges (the Max layout). The purchases are read on your phone, nothing is uploaded, and appear in the box below with their dates and euro amounts. Check them against the screenshot, then press Import and sort. Two overlapping screenshots import the shared rows twice.</p>
+   <h4>Screenshots</h4><p>In Import, pick a screenshot of your card app's charges (Max, or the Platina list). The purchases are read on your phone, nothing is uploaded, and appear in the box below. Check the card name and the rows against the screenshot, then press Import and sort. A purchase marked “done abroad” whose date is inside a trip that has a currency is entered in that currency (the foreign amount is worked out at that day's rate; the shekel amount shown on the card is the one counted); with no such trip it stays in shekels. A row the app could not read is counted in the message. Two overlapping screenshots import the shared rows twice.</p>
    <h4>Payslips</h4><p>Upload a PDF or picture; the net pay is added as income. Check the amount.</p>
    <h4>Phone purchases</h4><p>They merge with their statement row when the amount and date match.</p>
   </div>
@@ -284,7 +284,7 @@
  </form>
 </div>
 <div class="toast top" id="upd" hidden role="status"><span>Update available</span><button id="updgo">Reload</button></div>
-<script src="app.js?v=b38980e905"></script>
-<script src="cloud.js?v=b38980e905"></script>
+<script src="app.js?v=aa9c236db4"></script>
+<script src="cloud.js?v=aa9c236db4"></script>
 </body>
 </html>

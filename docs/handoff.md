@@ -11,7 +11,7 @@ Last updated 2026-12-04. Project `C:\Claude\Spending Project`, branch `dev`, rem
 
 ## Next (user decided 2026-12-03, in this order)
 - Trips: live 2026-12-03 (docs/spec.md "Trips" and "Trip / tag view"). Tapping a trip or a tag button shows the main screen with only its purchases. A hidden trip leaves the budget too (user decided). User to check on the phone: More → Trips → + New trip, add a purchase, open the trip, sort and filter it, ‹ Main.
-- Screenshot import: live 2026-12-04 (docs/spec.md "Screenshot of a card app's charges"). Import → pick a screenshot of the Max charges list; rows land in the paste box to check, then Import and sort. Tuned to the Max layout only. User to check on the phone (speed, real screenshots); send a screenshot of another app (Isracard, Cal, bank) or one with Hebrew merchants to extend it.
+- Screenshot import: live 2026-12-04 (docs/spec.md "Screenshot of a card app's charges"). Import → pick a screenshot of the Max charges list; rows land in the paste box to check, then Import and sort. Two layouts: Max and the Platina Mastercard list (abroad rows take the covering trip's currency). User to check on the phone (speed, real screenshots); send a screenshot of another app (Isracard, Cal, bank) to extend it.
 - Trips, left on purpose: Compare and the trend strip on the main screen ignore hiding.
 - (3) PC redesign: later (ideas: two columns, side-panel pages, keyboard shortcuts, select many rows, drop a file to import, sticky totals).
 - User: press Reload on every device when "Update available" shows (an old version saves settings where the new one doesn't read them); check that the month start day now stays on both devices.
