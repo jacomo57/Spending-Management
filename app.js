@@ -968,8 +968,8 @@ function rcnDraw(){const since=Date.now()-60*864e5,imps=Array.isArray(S.imps)?S.
  else{if(nMk)h+=`<button class="rban" data-rseg="mk">⚠ ${nMk} maybe match${nMk==1?"":"es"} to check ›</button>`;
   h+=[...G.values()].filter(g=>g.rows.length||g.imp&&g.imp.sk.length).sort((a,b)=>b.at-a.at).slice(0,30).map(g=>{let hd;
    if(g.kind=="imp"&&g.k.startsWith("i:")){const ib=g.k.slice(2),x=g.imp,cs=x?x.cards:[...new Set(g.rows.map(t=>t.card))],c=k=>g.rows.filter(t=>rst(t)==k).length,sk=x?x.sk:[];
-    hd=`<div class="rgh"><span><b dir="auto">${esc(x&&x.name||"Statement import")}</b><span class="sub rgd" dir="auto">${esc(cs.join(", "))}${g.at?" · "+esc(rWhen(g.at)):""}</span></span>${x?`<button class="lnk rgf" data-rname="${ib}">Rename</button>`:""}</div>${g.rows.length?`<div><button class="danger" data-rundo="${ib}">Undo import</button></div>`:""}
-     <div class="rfl"><div class="rsum">${[["new","new"],["mg","merged"],["mk","maybe"],["inc","income"]].map(([k,l])=>c(k)?`<span class="bdg b-${k}">${c(k)} ${l}</span>`:"").join("")}${sk.length?`<span class="bdg b-ok">${sk.length} already saved</span>`:""}</div>${x&&x.files?`<button class="lnk" data-rfile="${ib}">View file</button>`:""}</div>`+
+    hd=`<div class="rgh"><span>${x?`<input class="cn rnm" dir="auto" data-rnm="${ib}" value="${esc(x.name||"")}" placeholder="Statement import" maxlength="80" aria-label="Name of this import">`:`<b>Statement import</b>`}<span class="sub rgd" dir="auto">${esc(cs.join(", "))}${g.at?" · "+esc(rWhen(g.at)):""}</span></span>${x&&x.files?`<button class="lnk rgf" data-rfile="${ib}">View file</button>`:""}</div>${g.rows.length?`<div><button class="danger" data-rundo="${ib}">Undo import</button></div>`:""}
+     <div class="rfl"><div class="rsum">${[["new","new"],["mg","merged"],["mk","maybe"],["inc","income"]].map(([k,l])=>c(k)?`<span class="bdg b-${k}">${c(k)} ${l}</span>`:"").join("")}${sk.length?`<span class="bdg b-ok">${sk.length} already saved</span>`:""}</div></div>`+
      (sk.length?`<details class="rsk"><summary>${sk.length} skipped: already saved</summary>${sk.map(s=>`<div class="rr sk"><span></span><span class="rd">${rDate(s.date)}</span><span class="rn"><span dir="auto">${esc(s.desc)}</span><small dir="auto">${esc(s.card)}</small></span><span class="ra">${fmt(s.amt,2)}</span></div>`).join("")}</details>`:"")}
    else hd=`<div class="rgh"><span><b>${{hand:"Typed by you",phone:"From the phone",rec:"Recurring bills",imp:"From a statement"}[g.kind]}</b> <span class="sub">${esc(rWhen(g.at).replace(/ \d\d:\d\d$/,""))} · ${g.rows.length}</span></span></div>`;
    const shut=rcnShut.has(g.k),tg=`<button class="rtog" data-rtog="${esc(g.k)}" aria-expanded="${!shut}" aria-label="${shut?"Show":"Hide"} these rows">${shut?"▸":"▾"}</button>`;
@@ -1213,7 +1213,6 @@ document.addEventListener("click",e=>{const t=e.target;
  if(t.dataset.rfile){fileOpen(fileLoad(t.dataset.rfile));return}
  if(t.dataset.rfind){rcnFind=rcnFind==t.dataset.rfind?null:t.dataset.rfind;render();return}
  if(t.dataset.rmw){const[a,b]=t.dataset.rmw.split(" ");rcnPick.clear();rcnPick.add(a);rcnPick.add(b);rcnFind=null;rcnMerge();return}
- if(t.dataset.rname){const x=(S.imps||[]).find(y=>y.id==t.dataset.rname);if(x){const v=prompt("Name of this import",x.name||"");if(v!=null){x.name=v.trim().slice(0,80);if(!x.name)delete x.name;save();render()}}return}
  if(t.hasAttribute("data-rmerge")){rcnMerge();return}
  if(t.hasAttribute("data-rdels")){rcnDelSel();return}
  if(t.hasAttribute("data-rclr")){rcnPick.clear();render();return}
@@ -1333,6 +1332,7 @@ document.addEventListener("change",e=>{const t=e.target;
  else if(t.dataset.ci){const c=CL[+t.dataset.ci],f=t.dataset.f;if(c==null)return;
   if(f=="name"){const nv=t.value.trim();later(()=>renameCard(c,nv))}
   else{S.cards[c]=t.value=="c"?25:Math.min(100,Math.max(0,parseFloat(t.value)||0));save();later(render)}}
+ else if(t.dataset.rnm){const x=(S.imps||[]).find(y=>y.id==t.dataset.rnm);if(x){const v=t.value.trim().slice(0,80);if(v)x.name=v;else delete x.name;save();later(render)}}
  else if(t.id=="sortf"){S.sk=t.value;S.sd=(t.value=="amt"||t.value=="date"||t.value=="at")?"desc":"asc";save();render()}
  else if(t.id=="icur")t.dataset.k=1;
  else if(t.id=="cur"&&CCY[t.value])changeHome(t.value);

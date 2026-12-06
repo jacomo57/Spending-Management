@@ -863,8 +863,10 @@ async function local() {
     eq(await paste(p, "Max 5678", "date,description,amount\n2026-11-10,BOOKING.COM AMSTERDAM,1903.50\n2026-11-11,PIZZA HUT,101\n2026-11-11,FOOT LOCKER,205"), "Added 1 purchase, 2 maybe matches to check.", "import");
     eq(await p.evaluate(() => ["b1", "b2", "b3"].map(id => { const t = S.tx.find(x => x.id == id); return t.desc + ":" + (t.mk || 0) }).join("|")), "BOOKING.COM AMSTERDAM:1|PIZZA HUT:1|shoes:0", "maybe matches");
     eq(await p.evaluate(() => S.imps[0].name), "07/11 Max statement", "import name saved"); eq(await p.inputValue("#impname"), "", "name box cleared");
-    await p.click("#imprcn"); await text(p, "#rcnlist", "07/11 Max statement"); await text(p, "#rcnlist", "The names share a word and the amount is close");
-    p.once("dialog", d => d.accept("Max November")); await p.click("[data-rname]"); await text(p, "#rcnlist", "Max November");
+    await p.click("#imprcn"); eq(await p.inputValue("[data-rnm]"), "07/11 Max statement", "name shown"); await text(p, "#rcnlist", "The names share a word and the amount is close");
+    // Renamed in place, like a category; no browser dialog.
+    await p.fill("[data-rnm]", "Max November"); await p.press("[data-rnm]", "Tab");
+    eq(await p.evaluate(() => S.imps[0].name), "Max November", "renamed"); eq(await p.inputValue("[data-rnm]"), "Max November", "new name shown");
   });
   await test("screenshot of the Platina list: Hebrew names, the card from the heading, a purchase abroad takes the trip's currency, the discount line is ignored", async () => {
     // Amount on the left in shekels; merchant right-aligned with its date under it; "בוצע בחו"ל" beside the date of a purchase abroad. Made-up merchants.
