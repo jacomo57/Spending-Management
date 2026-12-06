@@ -1243,6 +1243,7 @@ async function local() {
     const nid = await p.evaluate(() => S.tx.find(t => t.desc == "NEW PLACE").id);
     await p.click(`[data-rsel="${nid}"]`); await p.click('[data-rsel="h6"]');
     eq(await p.locator("#rcnsel span").textContent(), "2 selected", "selection bar");
+    eq(await p.evaluate(() => { const r = document.getElementById("rcnsel").getBoundingClientRect(); return r.bottom <= innerHeight && r.top > 0 && getComputedStyle(document.getElementById("rcnsel")).position; }), "fixed", "selection bar stays on screen");
     await p.click("[data-rmerge]");
     eq(await p.evaluate(id => { const t = S.tx.find(t => t.id == id); return [t.desc, t.amt, t.card, t.cat, t.note, !!S.tx.find(t => t.id == "h6"), S.tx.length].join("|") }, nid), "NEW PLACE|99|Max 5678|Groceries|market|false|13", "merged by hand");
     await p.click(`[data-run="${nid}"]`);

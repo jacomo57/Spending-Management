@@ -390,3 +390,8 @@ The user confirmed on 2026-11-16 that the live site signs in and saves under the
 
 ## 2026-12-06 (later): the flaky "own menus" test
 - User asked what it was and why it was not fixed. Reproduced 4 of 12 runs. A log in the page showed the app always splits (change, then the redraw ~5 ms later); the test counted the split rows right after the click, before the queued redraw (later(render)). Fixed the test to wait for the row (up to 3 s). 15 of 15 runs pass. Added TEST="part of a name" to run single tests. No app change.
+
+## 2026-12-06 (later): Recent selection bar fixed to the screen
+- User request: the bar that shows after ticking a row in Recent should stay at the bottom of the screen, not the end of the page.
+- Done: `.rselb` is position:fixed (centred, page width on desktop; above the tab bar on phone, one line); the list gets bottom room while it shows.
+- Checked: 76 tests (new check that the bar is fixed and on screen), screenshots desktop 900 px and phone 390 px with 30 rows. Not checked: a real phone, Hebrew (right-to-left) layout by eye.

@@ -401,9 +401,12 @@ td.d{position:relative}
 .rw button{padding:4px 10px;font-size:13px}
 .rsk summary{cursor:pointer;color:var(--mute);font-size:13px;padding:4px 0}.rr.sk{opacity:.7}
 .rban{background:color-mix(in srgb,var(--warn) 22%,var(--card));border-color:var(--warn);font-weight:700;text-align:start}
-.rselb{position:sticky;bottom:calc(12px + env(safe-area-inset-bottom,0px));display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:var(--ink);color:var(--bg);border-radius:14px;padding:8px 10px;box-shadow:0 8px 22px var(--shadow);z-index:5}
+/* Fixed to the screen, not the page end, so it shows while scrolling a long list */
+.rselb{position:fixed;left:50%;transform:translateX(-50%);width:min(928px,calc(100% - 24px));box-sizing:border-box;bottom:calc(16px + env(safe-area-inset-bottom,0px));display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:var(--ink);color:var(--bg);border-radius:14px;padding:8px 10px;box-shadow:0 8px 22px var(--shadow);z-index:5}
 .rselb span{flex:1;font-weight:700}.rselb button{background:none;color:inherit;border-color:currentColor}.rselb button.pri{background:var(--acc);border-color:var(--acc);color:var(--onacc)}.rselb button.danger{color:inherit}
 .rselb button:disabled{opacity:.5;cursor:default}
+#p-rcn:has(#rcnsel:not([hidden])) #rcnlist{padding-bottom:72px}
+@media (max-width:640px){.rselb{bottom:calc(70px + env(safe-area-inset-bottom,0px));z-index:19;flex-wrap:nowrap;gap:6px}.rselb span{white-space:nowrap;font-size:14px}.rselb button{padding:8px 10px;white-space:nowrap}}
 @media (max-width:640px){.rr{grid-template-columns:auto 1fr auto auto;gap:2px 10px}.rr .rd{display:none}.rr .rn{grid-column:2;grid-row:1/3}.rr .rn .rdm{display:inline}.rr .ra{grid-column:3;grid-row:1}.rr .bdg{grid-column:3;grid-row:2;justify-self:end}.rr .x{grid-column:4;grid-row:1/3}.rr input[type=checkbox]{grid-row:1/3}.rw{grid-column:2/-1}.rgh .danger{padding-inline:0}}
 .rdm{display:none}
 #rcnseg{grid-template-columns:repeat(3,1fr)}#rcnseg button{padding:7px 4px;white-space:nowrap}
