@@ -850,7 +850,7 @@ async function local() {
     // No statement lists every unmatched purchase, also one typed long ago (no "added" time, or older than 60 days).
     await p.evaluate(() => { S.tx.push({ id: "old1", how: "hand", time: "10:00", date: "2026-09-03", desc: "old typed one", amt: 40, card: "Cash", cat: "Other" }, { id: "old2", at: Date.now() - 100 * 864e5, how: "hand", time: "11:00", date: "2026-08-20", desc: "older typed one", amt: 41, card: "Cash", cat: "Other" }); save(); render() });
     await p.click('[data-rseg="open"]');
-    eq(await p.locator('[data-rfind="old1"]').count() + await p.locator('[data-rfind="old2"]').count(), 2, "old unmatched purchases listed with Find");
+    eq(await p.locator('[data-rsel="old1"]').count() + await p.locator('[data-rsel="old2"]').count(), 2, "old unmatched purchases listed"); eq(await p.locator('[data-rfind="old1"]').count(), 0, "no close matches: no button");
   });
   await test("close amounts with a word in common are a maybe match; an import can be named and renamed", async () => {
     const p = await open("?local=1");

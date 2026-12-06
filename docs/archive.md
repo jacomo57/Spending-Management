@@ -441,3 +441,4 @@ The user confirmed on 2026-11-16 that the live site signs in and saves under the
 ## 2026-12-06 (later): View file moved
 - User asked: View file at the bottom right of each import in Recent, Rename stays by the name. Checked: phone screenshots open and closed, full suite.
 - Then: View file at the top right of the import box, the cards and date on their own line under the name (user asked). Checked: phone screenshots open and closed, full suite.
+- Then (user drew it on a screenshot; preview approved): Rename top right, View file bottom right beside the counts; shorter Recent intro, "No statement" badge and explanation; "Show close matches" only when there are candidates. Checked: dark-mode phone screenshots, full suite.
