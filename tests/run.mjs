@@ -729,6 +729,14 @@ async function local() {
     eq(msg.startsWith("Read 3 purchases from the PDF"), true, "Max-style message: " + msg);
     eq(got, "2026-11-03|קפה הדוגמה|42.5||4321; 2026-11-04|BOOKSHOP DEMO|61.2|EUR 15|4321; 2026-11-05|רהיטים בדיה 2/3|300||4321", "Max-style rows");
     eq(await p.inputValue("#card"), "Card 4321", "card from the line with its last 4 digits");
+    // Max's monthly PDF: two-line column names, the date printed right against the shop, the city in a column with no name, a marker column.
+    const th = s => `<th style="padding:2px 8px;text-align:right;vertical-align:top">${s}</th>`, td = s => `<td style="padding:1px">${s}</td>`;
+    const [, msgM, gotM] = await read(await pdfOf("max2.pdf", `<html dir="rtl"><body style="font:9px Arial"><style>td,th{white-space:nowrap}</style><table cellspacing="0">
+      <tr>${["", "תאריך<br>העסקה", "שם בית העסק", "", "סכום העסקה<br>במטבע המקור", "שער<br>המרה", "המרה<br>תאריך", "סכום<br>חיוב"].map(th).join("")}</tr>
+      ${[["7", "04/11/26", "AIR DEMO", "PARIS", "€ 50.00", "3.8000", "05/11/26", "190.00"], ["", "06/11/26", "CAFE SAMPLE", "ROME", "€ 10.00", "3.8000", "07/11/26", "38.00"],
+         ["", "סה\"כ", "", "", "", "", "", "228.00"]].map(r => `<tr>${r.map(td).join("")}</tr>`).join("")}</table></body></html>`));
+    eq(msgM.startsWith("Read 2 purchases from the PDF. Check"), true, "Max PDF message: " + msgM);
+    eq(gotM, "2026-11-04|PARIS AIR DEMO|190|EUR 50|; 2026-11-06|ROME CAFE SAMPLE|38|EUR 10|", "Max PDF rows");
     // A merchant named TOTAL... is a purchase; "Page total" closes the table and the rows after it keep the header's columns; the
     // statement's own total is checked against the rows read.
     const bank = total => tbl("ltr", ["Date", "Description", "Amount", "Balance"],

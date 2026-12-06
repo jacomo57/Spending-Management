@@ -214,11 +214,11 @@ function table(rows){rows=rows.map(r=>r.map(x=>String(x==null?"":x).trim())).fil
  const dc=x=>x&&x.length<25?date(x):null,isH=r=>!r.some(dc)&&r.some(x=>HD.test(x))&&r.some(x=>HA.test(x)&&!HX.test(x));
  let di=-1,si=-1,ai=-1,ci=-1,ki=-1,pi=-1,oi=-1,oc=-1,bc=-1,need=true,mf=false;const out=[];
  const head=h=>{const pick=(re,no,pref)=>{const c=h.map((x,i)=>i).filter(i=>re.test(h[i])&&!(no&&no.test(h[i])));return c.length?(c.find(i=>pref(h[i]))??c[0]):-1};
-  di=pick(HD,null,x=>!HB.test(x));ai=pick(HA,HX,x=>HB.test(x));si=h.findIndex((x,i)=>i!=di&&i!=ai&&HS.test(x));ci=h.findIndex(x=>/^(קטגוריה|category)$/i.test(x));need=true;out.card=ai>=0&&HB.test(h[ai]);
+  di=h.findIndex(x=>HD.test(x)&&/עסק|transaction|purchase/i.test(x));if(di<0)di=pick(HD,null,x=>!HB.test(x));ai=pick(HA,HX,x=>HB.test(x));si=h.findIndex((x,i)=>i!=di&&i!=ai&&HS.test(x));ci=h.findIndex(x=>/^(קטגוריה|category)$/i.test(x));need=true;out.card=ai>=0&&HB.test(h[ai]);
   // Optional columns (2026-11-22): each row's card (last 4 digits), how it was paid (phone, standing order...), and the original
   // amount and currency of a purchase made in another currency (the charged amount stays the one counted).
   ki=h.findIndex(x=>/ספרות|last ?4|card (no|number|ending)/i.test(x));pi=h.findIndex(x=>/אופן ביצוע|payment method/i.test(x));
-  oi=h.findIndex((x,i)=>i!=ai&&/סכום עסקה|מקורי|original amount/i.test(x)&&!/מטבע|currency/i.test(x));oc=h.findIndex(x=>/^(מטבע עסקה|original currency)/i.test(x));bc=h.findIndex(x=>/^(מטבע חיוב|billing currency)/i.test(x))};
+  oi=h.findIndex((x,i)=>i!=ai&&/סכום ה?עסקה|מקורי|original amount/i.test(x)&&!/^(מטבע|currency)/i.test(x));oc=h.findIndex(x=>/^(מטבע עסקה|original currency)/i.test(x));bc=h.findIndex(x=>/^(מטבע חיוב|billing currency)/i.test(x))};
  let i=rows.slice(0,25).findIndex(isH);
  if(i<0){i=0;if(!rows[0].some(dc)&&rows[0].some(x=>HL.test(x))){head(rows[0]);i=1}}
  for(;i<rows.length;i++){const r=rows[i];if(isH(r)){head(r);continue}
@@ -399,7 +399,7 @@ function pdfGrid(items){const lines=[],MON=/^[-−(]?[€$£]?\s*\d[\d,]*\.\d{2}
  items.slice().sort((a,b)=>a.p-b.p||b.y-a.y).forEach(i=>{const l=lines[lines.length-1];if(l&&l.p==i.p&&Math.abs(l.y-i.y)<=Math.max(2,i.h*.5))l.it.push(i);else lines.push({p:i.p,y:i.y,it:[i]})});
  const join=it=>{const he=it.some(i=>/[א-ת]/.test(i.s));return it.slice().sort((a,b)=>he?b.x-a.x:a.x-b.x).map(i=>i.s).join(" ").replace(/\s+/g," ").trim()};
  const cells=l=>{const out=[];let c=null;
-  for(const i of l.it.slice().sort((a,b)=>a.x-b.x)){const a=i.x-i.w/2,b=i.x+i.w/2,k=SIGN.test(i.s)?"":MON.test(i.s)?"m":"t";
+  for(const i of l.it.slice().sort((a,b)=>a.x-b.x)){const a=i.x-i.w/2,b=i.x+i.w/2,k=SIGN.test(i.s)?"":MON.test(i.s)?"m":DT.test(i.s)?"d":"t";
    if(c&&a-c.b<=(k+c.k=="m"?1.5:.4)*Math.max(i.h,c.h)&&!(k&&c.k&&k!=c.k)){c.it.push(i);c.b=Math.max(c.b,b);c.k=c.k||k}else out.push(c={a,b,h:i.h,k,it:[i]})}
   out.forEach(c=>c.s=join(c.it));return out};
  const tabs=[],tots=[];let cur=null,last=null,d4="";
@@ -410,7 +410,8 @@ function pdfGrid(items){const lines=[],MON=/^[-−(]?[€$£]?\s*\d[\d,]*\.\d{2}
   const first=cs.length?(/[א-ת]/.test(t)?cs[cs.length-1]:cs[0]).s:"";
   if(TOT.test(first)){const m=cs.filter(c=>c.k=="m");tots.push(m.length==1?num(m[0].s):NaN);cur=null;continue}
   const row=cs.some(c=>DT.test(c.s))&&cs.some(c=>c.k=="m");
-  if(!row&&cs.length>=3&&HD.test(t)&&HA.test(t)&&!cs.some(c=>c.k=="m"||DT.test(c.s))){tabs.push(cur=last={head:[cs],rows:[]});continue}
+  // A header can take two lines ("סכום העסקה" over "במטבע המקור"): a header-like line right under a header is its second line.
+  if(!row&&cs.length>=3&&HD.test(t)&&HA.test(t)&&!cs.some(c=>c.k=="m"||DT.test(c.s))&&!(cur&&cur.head.length&&!cur.rows.length)){tabs.push(cur=last={head:[cs],rows:[]});continue}
   if(row){if(!cur)tabs.push(cur={head:[],rows:[],of:last});cur.rows.push(cs)}else if(cur&&!cur.rows.length&&cur.head.length<4)cur.head.push(cs)}
  const q=s=>/["\t]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s,ov=(c,k)=>Math.min(c.b,k.b)-Math.max(c.a,k.a),out=[];
  const put=(T,cols,inK)=>T.rows.forEach(r=>out.push(cols.map(k=>join(r.filter(c=>inK(c,k)).flatMap(c=>c.it))).map(q).join("\t")));
@@ -424,6 +425,8 @@ function pdfGrid(items){const lines=[],MON=/^[-−(]?[€$£]?\s*\d[\d,]*\.\d{2}
   const cols=[];T.rows.flat().sort((a,b)=>a.a-b.a).forEach(c=>{const k=cols[cols.length-1];if(k&&c.a<k.b){k.b=Math.max(k.b,c.b);k.c.push(c)}else cols.push({a:c.a,b:c.b,c:[c],lab:[]})});
   for(const c of T.head.flat()){const k=cols.reduce((x,k)=>!x||ov(c,k)>ov(c,x)?k:x,null);if(k&&ov(c,k)>0)k.lab.push(c.s)}
   if(/[א-ת]/.test(T.head.flat().map(c=>c.s).join("")||T.rows.flat().map(c=>c.s).join("")))cols.reverse();
+  // Unnamed columns of words right after the name column are part of the name (a statement may print the city and the shop apart).
+  for(let i=1;i<cols.length;){const k=cols[i],p=cols[i-1];if(!k.lab.length&&HS.test(p.lab.join(" "))&&k.c.every(c=>c.k=="t")){p.c.push(...k.c);p.a=Math.min(p.a,k.a);p.b=Math.max(p.b,k.b);cols.splice(i,1)}else i++}
   T.cols=cols;const lab=cols.map(k=>k.lab.join(" "));if(lab.some(x=>HD.test(x))&&lab.some(x=>HA.test(x)))out.push(lab.map(q).join("\t"));
   put(T,cols,(c,k)=>k.c.includes(c))}
  return{d4,tots,text:out.join("\n")}}
