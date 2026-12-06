@@ -218,7 +218,7 @@ function table(rows){rows=rows.map(r=>r.map(x=>String(x==null?"":x).trim())).fil
   // Optional columns (2026-11-22): each row's card (last 4 digits), how it was paid (phone, standing order...), and the original
   // amount and currency of a purchase made in another currency (the charged amount stays the one counted).
   ki=h.findIndex(x=>/ספרות|last ?4|card (no|number|ending)/i.test(x));pi=h.findIndex(x=>/אופן ביצוע|payment method/i.test(x));
-  oi=h.findIndex((x,i)=>i!=ai&&/סכום עסקה|original amount/i.test(x));oc=h.findIndex(x=>/^(מטבע עסקה|original currency)/i.test(x));bc=h.findIndex(x=>/^(מטבע חיוב|billing currency)/i.test(x))};
+  oi=h.findIndex((x,i)=>i!=ai&&/סכום עסקה|מקורי|original amount/i.test(x)&&!/מטבע|currency/i.test(x));oc=h.findIndex(x=>/^(מטבע עסקה|original currency)/i.test(x));bc=h.findIndex(x=>/^(מטבע חיוב|billing currency)/i.test(x))};
  let i=rows.slice(0,25).findIndex(isH);
  if(i<0){i=0;if(!rows[0].some(dc)&&rows[0].some(x=>HL.test(x))){head(rows[0]);i=1}}
  for(;i<rows.length;i++){const r=rows[i];if(isH(r)){head(r);continue}
@@ -234,7 +234,7 @@ function table(rows){rows=rows.map(r=>r.map(x=>String(x==null?"":x).trim())).fil
   const m=r.join(" ").match(/תשלום\s*(\d+)\s*מתוך\s*(\d+)/);if(m&&+m[1]>=1&&+m[1]<=+m[2]){d=addM(d,m[1]-1);desc+=" "+m[1]+"/"+m[2]}
   const x={date:d,desc,amt:a,hint:ci>=0?r[ci]||"":""},k4=ki>=0&&String(r[ki]||"").match(/(\d{4})\s*$/);if(k4)x.d4=k4[1];if(pi>=0&&r[pi])x.pay=r[pi];
   if(!m&&/הוראת קבע|standing order|direct debit/i.test(r.join(" ")))x.so=1;
-  if(oi>=0&&oc>=0&&!m){const c=curCode(r[oc]),b=bc>=0?curCode(r[bc]):"",oa=Math.abs(num(r[oi]));if(c&&c!=homeC()&&(!b||b==homeC())&&oa)x.fx={c,a:a<0?-oa:oa}}
+  if(oi>=0&&!m){const c=curCode(oc>=0?r[oc]:(String(r[oi]).match(/[€$£¥]|\b[A-Z]{3}\b/)||[""])[0]),b=bc>=0?curCode(r[bc]):"",oa=Math.abs(num(r[oi]));if(c&&c!=homeC()&&(!b||b==homeC())&&oa)x.fx={c,a:a<0?-oa:oa}}
   out.push(x)}
  return out}
 // Returns purchases with signed amounts: positive = spending, negative = refund or credit.
@@ -386,32 +386,51 @@ function slip(items){const lines=[],flat=s=>s.replace(/\s+/g,"");
  const mo=find("תלוש",/(\d{1,2})\/(20\d{2})/)||find("לחודש",/(\d{1,2})\/(20\d{2})/),dt=find("בתאריך",/\d{1,2}\/\d{1,2}\/20\d{2}/);
  return{net,month:mo&&+mo[1]>=1&&+mo[1]<=12?mo[1].padStart(2,"0")+"/"+mo[2]:"",date:dt?date(dt[0]):null}}
 const textItems=text=>text.split(/\r?\n/).flatMap((l,r)=>l.replace(/[₪|]/g," ").trim().split(/\s+/).filter(Boolean).map((s,k)=>({s,x:k,y:-r*10,h:4,p:0})));
-// A card statement PDF (Isracard's monthly one, 2026-12-06): a row is a line whose rightmost piece is a date and that has an amount.
-// Each table's header line ("תאריך … שם בית העסק … סכום") gives the name column's edges, so the card type on its right and the category
-// or original amount on its left are left out. The charged amount is the leftmost amount; "€ 23.00" in the row is the original amount.
-// The rows come back as the tab-separated text the importer already reads, to be checked in the paste box. {n:0} when none are found.
-// shortcut: tuned to Isracard's layout; another issuer's PDF may give no rows (then it is tried as a payslip), send a sample to extend it.
-function pdfRows(items){const lines=[],M=/^-?(\d{1,3}(,\d{3})+|\d+)\.\d{2}-?$/,FX={"€":"EUR","$":"USD","£":"GBP"},out=[];let hd=null,d4="";
- // Half a line's height: the sideways ad text in the margin sits 3 points off a purchase's line and must not split it.
+// A card or bank statement PDF from any issuer (2026-12-06): the page is rebuilt as a table and read by table(), the same reader as an
+// Excel file, so the column names (date, merchant, charged amount, original amount...) are what decides, not the issuer's layout.
+// 1. Pieces within half a line's height form a line. 2. A line splits into cells where the gap is wider than a word space (0.4 of the
+//    line height: in a real statement words were at most 2.6 pt apart and columns at least 5.5, at 8 pt) or where words meet an amount;
+//    a currency sign stays with its amount ("€ 23.00", up to 1.5 line heights apart). 3. A header is a line of 3+ cells with a date word and an amount word; a row is a later line
+//    with a date cell and an amount cell that is not a total. 4. Rows' cells that overlap across rows are one column; the header line and
+//    the lines under it (before the first row) name the column they overlap most; a header over no column (an empty one, such as a
+//    currency column of ₪ signs, which the PDF reader drops) names nothing.
+// Columns go in reading order (right to left when the header is Hebrew), so the first date column is the purchase date.
+function pdfGrid(items){const lines=[],MON=/^[-−(]?[€$£]?\s*\d[\d,]*\.\d{2}\)?-?$/,SIGN=/^([€$£¥]|[-−])$/,DT=/^\d{1,2}[\/.\-]\d{1,2}[\/.\-](\d{4}|\d{2})$/,TOT=/^(סה"?כ|(sub|page )?total)/i;
  items.slice().sort((a,b)=>a.p-b.p||b.y-a.y).forEach(i=>{const l=lines[lines.length-1];if(l&&l.p==i.p&&Math.abs(l.y-i.y)<=Math.max(2,i.h*.5))l.it.push(i);else lines.push({p:i.p,y:i.y,it:[i]})});
- const R=i=>i.x+(i.w||0)/2,L=i=>i.x-(i.w||0)/2,cell=s=>{s=s.replace(/\s+/g," ").trim();return /"/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};
- for(const l of lines){const it=l.it.sort((a,b)=>b.x-a.x),t=it.map(i=>i.s).join(" ");
-  if(!d4){const m=/בספרות:?\s*(\d{4})(?!\d)/.exec(t);if(m)d4=m[1]}
-  const ni=it.findIndex(i=>/^שם/.test(i.s));
-  if(ni>=0&&/תאריך/.test(t)&&/סכום/.test(t)){let k=ni+1;while(k<it.length&&/^(בית|ה?עסק)$/.test(it[k].s))k++;const pd=it.find(i=>/^פירוט/.test(i.s));
-   hd={r:ni?(R(it[ni])+L(it[ni-1]))/2:1e9,l:k<it.length?R(it[k]):-1e9,dl:pd?L(pd)-60:null};continue}
-  if(!hd||!/^\d{1,2}\/\d{1,2}\/\d{2}(\d{2})?$/.test(it[0].s))continue;
-  const d=date(it[0].s),ms=it.filter(i=>M.test(i.s));if(!d||!ms.length)continue;
-  const ch=ms.reduce((a,b)=>b.x<a.x?b:a),sg=/-/.test(ch.s)?-1:1,amt=sg*num(ch.s.replace(/-/g,""));if(!amt)continue;
-  const desc=cell(it.filter(i=>i.x<hd.r&&i.x>hd.l&&!M.test(i.s)&&!FX[i.s]).map(i=>i.s).join(" "));if(!desc)continue;
-  const k=it.findIndex(i=>FX[i.s]),fa=k>=0&&it.slice(k+1).find(i=>M.test(i.s)&&i!=ch);
-  const det=hd.dl==null?"":cell(it.filter(i=>i.x<ch.x&&i.x>hd.dl&&!M.test(i.s)).map(i=>i.s).join(" "));
-  out.push([d,desc,amt,fa?sg*num(fa.s.replace(/-/g,"")):"",fa?FX[it[k].s]:"",det].join("\t"))}
- return{n:out.length,d4,text:out.length?["תאריך עסקה","שם בית העסק","סכום חיוב","סכום עסקה","מטבע עסקה","פירוט נוסף"].join("\t")+"\n"+out.join("\n"):""}}
-// PDF reader (pdf.js, legacy build, in vendor/): loads on first use, like the Excel library. Only the first 5 pages are read.
+ const join=it=>{const he=it.some(i=>/[א-ת]/.test(i.s));return it.slice().sort((a,b)=>he?b.x-a.x:a.x-b.x).map(i=>i.s).join(" ").replace(/\s+/g," ").trim()};
+ const cells=l=>{const out=[];let c=null;
+  for(const i of l.it.slice().sort((a,b)=>a.x-b.x)){const a=i.x-i.w/2,b=i.x+i.w/2,k=SIGN.test(i.s)?"":MON.test(i.s)?"m":"t";
+   if(c&&a-c.b<=(k+c.k=="m"?1.5:.4)*Math.max(i.h,c.h)&&!(k&&c.k&&k!=c.k)){c.it.push(i);c.b=Math.max(c.b,b);c.k=c.k||k}else out.push(c={a,b,h:i.h,k,it:[i]})}
+  out.forEach(c=>c.s=join(c.it));return out};
+ const tabs=[],tots=[];let cur=null,last=null,d4="";
+ for(const l of lines){const cs=cells(l),t=cs.map(c=>c.s).join(" ");
+  if(!d4&&/כרטיס|ספרות|card|ending/i.test(t)){const m=t.match(/(?:^|[\s*])(\d{4})(?=$|[\s*])/);if(m)d4=m[1]}
+  // A total line ("סה"כ…", "Total…" as its first cell in reading order, so a merchant named "TOTAL…" is still a purchase) is kept for the
+  // sum check and closes the table: rows after it (the next page, another card) reuse the last header's columns.
+  const first=cs.length?(/[א-ת]/.test(t)?cs[cs.length-1]:cs[0]).s:"";
+  if(TOT.test(first)){const m=cs.filter(c=>c.k=="m");tots.push(m.length==1?num(m[0].s):NaN);cur=null;continue}
+  const row=cs.some(c=>DT.test(c.s))&&cs.some(c=>c.k=="m");
+  if(!row&&cs.length>=3&&HD.test(t)&&HA.test(t)&&!cs.some(c=>c.k=="m"||DT.test(c.s))){tabs.push(cur=last={head:[cs],rows:[]});continue}
+  if(row){if(!cur)tabs.push(cur={head:[],rows:[],of:last});cur.rows.push(cs)}else if(cur&&!cur.rows.length&&cur.head.length<4)cur.head.push(cs)}
+ const q=s=>/["\t]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s,ov=(c,k)=>Math.min(c.b,k.b)-Math.max(c.a,k.a),out=[];
+ const put=(T,cols,inK)=>T.rows.forEach(r=>out.push(cols.map(k=>join(r.filter(c=>inK(c,k)).flatMap(c=>c.it))).map(q).join("\t")));
+ // With any headed table, rows before the first header are not purchases.
+ const headed=tabs.some(T=>T.head.length&&T.rows.length);
+ for(const T of tabs){if(!T.rows.length)continue;
+  // Rows after a total line: each cell goes to the last header's column it overlaps most; a cell over none is left out. Lines that are
+  // not purchases (interest terms) are dropped by table(), which needs a real date and a non-zero amount in the named columns.
+  if(T.of&&T.of.cols){const cols=T.of.cols;put(T,cols,(c,k)=>ov(c,k)>0&&cols.every(j=>ov(c,j)<=ov(c,k)));continue}
+  if(headed&&!T.head.length)continue;
+  const cols=[];T.rows.flat().sort((a,b)=>a.a-b.a).forEach(c=>{const k=cols[cols.length-1];if(k&&c.a<k.b){k.b=Math.max(k.b,c.b);k.c.push(c)}else cols.push({a:c.a,b:c.b,c:[c],lab:[]})});
+  for(const c of T.head.flat()){const k=cols.reduce((x,k)=>!x||ov(c,k)>ov(c,x)?k:x,null);if(k&&ov(c,k)>0)k.lab.push(c.s)}
+  if(/[א-ת]/.test(T.head.flat().map(c=>c.s).join("")||T.rows.flat().map(c=>c.s).join("")))cols.reverse();
+  T.cols=cols;const lab=cols.map(k=>k.lab.join(" "));if(lab.some(x=>HD.test(x))&&lab.some(x=>HA.test(x)))out.push(lab.map(q).join("\t"));
+  put(T,cols,(c,k)=>k.c.includes(c))}
+ return{d4,tots,text:out.join("\n")}}
+// PDF reader (pdf.js, legacy build, in vendor/): loads on first use, like the Excel library. Only the first 20 pages are read.
 function loadPdf(){return window.PDFJS?Promise.resolve(PDFJS):import("./vendor/pdf.min.mjs").then(m=>{m.GlobalWorkerOptions.workerSrc="vendor/pdf.worker.min.mjs";return window.PDFJS=m})}
 async function pdfItems(buf){const L=await loadPdf(),task=L.getDocument({data:buf}),out=[];
- try{const doc=await task.promise;for(let p=1;p<=Math.min(doc.numPages,5);p++){const tc=await(await doc.getPage(p)).getTextContent();
+ try{const doc=await task.promise;for(let p=1;p<=Math.min(doc.numPages,20);p++){const tc=await(await doc.getPage(p)).getTextContent();
   tc.items.forEach(i=>{const s=(i.str||"").replace(/₪/g,"").trim();if(s)out.push({s,x:i.transform[4]+(i.width||0)/2,w:i.width||0,y:i.transform[5],h:i.height||10,p})})}}
  finally{task.destroy().catch(()=>{})}
  return out}
@@ -515,9 +534,14 @@ function readFile(f){const m=$("msg"),r=new FileReader(),my=++readN;slipShow(nul
     m.textContent="Read "+sh.n+" purchase"+(sh.n==1?"":"s")+" from the picture"+(sh.skip?" ("+sh.skip+" skipped: date, amount or name unclear)":"")+(sh.est?". "+sh.est+" done abroad: set to "+sh.trip.cur+" from the trip "+sh.trip.name+", the foreign amount is worked out at that day's rate":"")+(sh.kept?". "+sh.kept+" done abroad stay in "+homeC()+" (no trip with a currency covers the date, or no exchange rate)":"")+". Check the card and the rows against the screenshot, then press Import and sort.";return}
    const s=slip(await payItems(P));if(my!=readN)return;$("file").value="";m.textContent=s?"Check the amount against the payslip before adding it.":"Couldn’t find the net pay (נטו לתשלום) in that picture. Try a sharper, straight picture, or use + Add income and type the amount.";slipShow(s)}finally{P.close()}}).catch(()=>{if(my!=readN)return;$("file").value="";m.textContent="Couldn’t read that picture."})}
  if(/\.pdf$/i.test(f.name)){m.textContent="Reading the file…";
-  r.onload=()=>pdfItems(r.result).then(it=>{if(my!=readN)return;$("file").value="";const sh=pdfRows(it);
-   if(sh.n){$("paste").value=sh.text;cardFrom(sh.d4);m.textContent="Read "+sh.n+" purchase"+(sh.n==1?"":"s")+" from the PDF. Check the card and the rows against the statement, then press Import and sort.";return}
-   const s=slip(it);m.textContent=s?"":it.length?"Couldn’t find card purchases or the net pay (נטו לתשלום) in that PDF. So far PDFs from Isracard are read; other cards import from Excel or CSV.":"That PDF has no text to read (a scan). Save the page as a picture and pick that instead.";slipShow(s)})
+  r.onload=()=>pdfItems(r.result).then(it=>{if(my!=readN)return;$("file").value="";const sh=pdfGrid(it),rs=sh.text?parse(sh.text)||[]:[],n=rs.length,s=slip(it);
+   // A payslip can have a line or two with a date and an amount: with a net pay found and so few rows, it is a payslip.
+   if(n&&!(s&&n<=2)){$("paste").value=sh.text;cardFrom(sh.d4);
+    // The statement's own totals ("סה"כ" lines) against the rows read: equal to their sum, or to the largest (a grand total after page totals).
+    // Skipped when a total line has no single amount (a total for two columns): which one to compare is unknown.
+    const sum=rs.reduce((a,x)=>a+x.amt,0),T=sh.tots,ok=!T.length||T.some(isNaN)||[T.reduce((a,b)=>a+b,0),Math.max(...T)].some(t=>Math.abs(t-sum)<.01);
+    m.textContent="Read "+n+" purchase"+(n==1?"":"s")+" from the PDF."+(ok?"":" They add up to "+sum.toFixed(2)+", which does not match the statement’s total"+(T.length>1?"s ("+T.map(t=>t.toFixed(2)).join(", ")+")":" ("+T[0].toFixed(2)+")")+": some rows may be missing or misread.")+" Check the card and the rows against the statement, then press Import and sort.";return}
+   m.textContent=s?"":it.length?"Couldn’t find a table of purchases (a date, a name and an amount on each line) or the net pay (נטו לתשלום) in that PDF. Try the Excel or CSV download from your card’s site.":"That PDF has no text to read (a scan). Save the page as a picture and pick that instead.";slipShow(s)})
    .catch(e=>{if(my!=readN)return;$("file").value="";m.textContent=e&&e.name=="PasswordException"?"That PDF is locked with a password. Open it, copy its text and paste it below, or save a copy without the password.":"Couldn’t read that PDF."});
   return r.readAsArrayBuffer(f)}
  if(!/\.xlsx?$/i.test(f.name)){r.onload=()=>{$("paste").value=r.result};return r.readAsText(f)}

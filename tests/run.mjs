@@ -711,6 +711,35 @@ async function local() {
     eq(await p.evaluate(() => S.tx.map(t => [t.date, t.desc, t.amt, t.fx ? t.fx.c + " " + t.fx.a : ""].join("|")).sort().join("; ")),
       "2026-11-03|מכולת הדוגמה|55.9|; 2026-11-05|TEST CAFE ROMA|48.1|EUR 12; 2026-12-04|חנות ספרים בדיה בע\"מ 2/3|120|", "rows, euro amount, installment");
   });
+  await test("statement PDFs in other layouts (a Max-style Hebrew table, an English bank statement) are read by the same general reader", async () => {
+    // Made-up merchants. Nothing in the reader knows these layouts: only the column names and the page's lines and gaps.
+    const tbl = (dir, head, rows, extra = "") => `<html dir="${dir}"><body style="font:9px Arial"><style>td,th{white-space:nowrap}</style>${extra}<table cellpadding="6"><tr>${head.map(h => `<th>${h}</th>`).join("")}</tr>${rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join("")}</tr>`).join("")}</table></body></html>`;
+    const pdfOf = async (name, html) => { const f = path.join(TMP, name), g = await browser.newPage(); await g.setContent(html); await g.pdf({ path: f, format: "A4", landscape: true }); await g.close(); return f };
+    const read = async f => {
+      const p = await open("?local=1"); await p.locator("#p-imp").waitFor(); await p.setInputFiles("#file", f);
+      await p.waitForFunction(() => /^Read \d|Couldn/.test(document.getElementById("msg").textContent), null, { timeout: 20000 });
+      return [p, await p.textContent("#msg"), await p.evaluate(() => parse($("paste").value).map(x => [x.date, x.desc, x.amt, x.fx ? x.fx.c + " " + x.fx.a : "", x.d4 || ""].join("|")).join("; "))];
+    };
+    const [p, msg, got] = await read(await pdfOf("max.pdf", tbl("rtl",
+      ["תאריך עסקה", "שם בית העסק", "קטגוריה", "4 ספרות אחרונות של כרטיס האשראי", "סוג עסקה", "סכום חיוב", "מטבע חיוב", "סכום עסקה מקורי", "מטבע עסקה מקורי", "תאריך חיוב"],
+      [["03-11-2026", "קפה הדוגמה", "מסעדות", "4321", "רגילה", "42.50", "₪", "42.50", "₪", "10-12-2026"],
+       ["04-11-2026", "BOOKSHOP DEMO", "פנאי", "4321", "רגילה", "61.20", "₪", "15.00", "EUR", "10-12-2026"],
+       ["05-10-2026", "רהיטים בדיה", "בית", "4321", "תשלום 2 מתוך 3", "300.00", "₪", "900.00", "₪", "10-12-2026"],
+       ["סה\"כ", "", "", "", "", "403.70", "", "", "", ""]], "<p>כרטיס מסטרקארד 4321</p>")));
+    eq(msg.startsWith("Read 3 purchases from the PDF"), true, "Max-style message: " + msg);
+    eq(got, "2026-11-03|קפה הדוגמה|42.5||4321; 2026-11-04|BOOKSHOP DEMO|61.2|EUR 15|4321; 2026-11-05|רהיטים בדיה 2/3|300||4321", "Max-style rows");
+    eq(await p.inputValue("#card"), "Card 4321", "card from the line with its last 4 digits");
+    // A merchant named TOTAL... is a purchase; "Page total" closes the table and the rows after it keep the header's columns; the
+    // statement's own total is checked against the rows read.
+    const bank = total => tbl("ltr", ["Date", "Description", "Amount", "Balance"],
+      [["02/11/2026", "Corner Grocer", "35.10", "1,964.90"], ["03/11/2026", "TOTALLY FAKE CAFE", "9.90", "1,955.00"], ["Page total", "", "45.00", ""],
+       ["04/11/2026", "City Parking", "12.00", "1,943.00"], ["05/11/2026", "Book Nook", "20.00", "1,923.00"], ["Total", "", total, ""]], "<h3>Monthly statement</h3><p>Opening balance 2,000.00</p>");
+    const [, msg2, got2] = await read(await pdfOf("bank.pdf", bank("77.00")));
+    eq(msg2, "Read 4 purchases from the PDF. Check the card and the rows against the statement, then press Import and sort.", "bank message");
+    eq(got2, "2026-11-02|Corner Grocer|35.1||; 2026-11-03|TOTALLY FAKE CAFE|9.9||; 2026-11-04|City Parking|12||; 2026-11-05|Book Nook|20||", "bank rows: the amount, not the balance");
+    const [, msg3] = await read(await pdfOf("bank2.pdf", bank("97.00")));
+    eq(msg3.includes("They add up to 77.00, which does not match the statement’s totals (45.00, 97.00)"), true, "a total that does not match is reported: " + msg3);
+  });
   await test("payslip picture: the net pay is read from a JPEG; a picture without one is refused", async () => {
     const box = (top, left, t) => `<div style="position:absolute;top:${top}px;left:${left}px">${t}</div>`;
     const shot = async (name, body) => { const f = path.join(TMP, name), g = await browser.newPage({ viewport: { width: 900, height: 900 } }); await g.setContent(`<html dir="rtl"><body style="font:20px Arial;background:#fff">${body}</body></html>`); await g.screenshot({ path: f, type: "jpeg", quality: 85 }); await g.close(); return f };
@@ -772,7 +801,7 @@ async function local() {
     const f = path.join(TMP, "other.pdf"), g = await browser.newPage();
     await g.setContent("<p>Just a letter, total 120.00</p>"); await g.pdf({ path: f }); await g.close();
     await p.setInputFiles("#file", f);
-    await p.waitForFunction(() => /Couldn’t find card purchases or the net pay/.test(document.getElementById("msg").textContent), null, { timeout: 20000 });
+    await p.waitForFunction(() => /Couldn’t find a table of purchases/.test(document.getElementById("msg").textContent), null, { timeout: 20000 });
     eq(await p.locator("#slip").isVisible(), false, "no payslip row"); eq(await rows(p), 1, "rows");
     // PDFs that store Hebrew back to front, or one letter per piece: the label is still found and the nearest amount taken.
     const it = (s, x) => ({ s, x, y: 100, h: 10, p: 1 });
