@@ -250,22 +250,40 @@ function parse(text){const lines=text.split(/\r?\n/).filter(l=>l.trim());if(!lin
 // When a file is imported again, a row is skipped only for as many identical copies as are already saved on that card.
 // A saved row is matched by how it looked when imported (t.src), so editing it does not bring it back; an edited row also
 // matches by what it says now (a hand-typed row that was corrected to the statement's values). Returns [purchases added, income added].
-// A purchase added from the phone inbox is marked t.auto=1 ("not on a statement yet"). When a statement row with the
-// same amount arrives within 2 days of it (same card first, then any card), the two are one purchase: the saved row takes the
-// statement's date, description and card, keeps its category, note and split, and loses the mark. Third number returned = rows matched.
-function add(list,card,ccy){const id=rid,have=bare(),alt=bare(),pend=S.tx.filter(t=>t.auto&&!t.inc),far=(a,b)=>Math.abs(new Date(a)-new Date(b))/864e5;let n=0,ni=0,nm=0;
- S.tx.forEach(t=>{if(t.card==card&&!t.auto){const k=t.src||id(t);have[k]=(have[k]||0)+1;if(t.src){const c=id(t);alt[c]=(alt[c]||0)+1}}});
- list.forEach(x=>{const k=id(x);if(have[k]>0){have[k]--;return}if(alt[k]>0){alt[k]--;return}
+// Where a row came from (2026-12-06): t.how = "hand" (typed in the app), "phone", "imp" (a statement) or "rec" (a recurring bill).
+// Rows saved before the stamp: "rec-" ids are bills, "in-" ids or the phone mark came from the phone, a row with a time was typed
+// (statement rows never have one), the rest came from a statement.
+const howOf=t=>t.how||(String(t.id).startsWith("rec-")?"rec":t.auto||String(t.id).startsWith("in-")?"phone":t.time?"hand":"imp");
+// A purchase typed in the app or sent by the phone that no statement has confirmed yet ("Not the same" on a match sets t.solo: never again).
+const unmatched=t=>!t.inc&&!t.solo&&!t.ib&&t.src==null&&["hand","phone"].includes(howOf(t));
+// Two descriptions name the same place: the same first word (4+ letters, 3+ in Hebrew), or one inside the other.
+const near=(a,b)=>{a=String(a||"").toLowerCase().trim();b=String(b||"").toLowerCase().trim();if(!a||!b)return false;const f=first(a);return !!f&&f==first(b)||a.length>2&&b.includes(a)||b.length>2&&a.includes(b)};
+// The row as it was before a merge (t.was), so "Not the same" and Undo import can bring it back.
+const snap=t=>{const{was,...o}=t;return JSON.parse(JSON.stringify(o))};
+// Matching (2026-12-06, user asked: typed purchases follow the same rules as phone ones). A purchase typed in the app or sent by the phone
+// (unmatched()) is one purchase with a statement row of the same amount within 2 days. It is a sure match on the same card or with a
+// similar description, otherwise a "maybe" (t.mk=1, shown in Recent to confirm or undo). Sure matches are preferred, then the same card.
+// The saved row takes the statement's date, description, amount and card, keeps its category, note and split, and remembers how it
+// was (t.was). Returns [purchases added, income added, sure matches, maybe matches, rows skipped as already saved].
+// ib = the import's id (S.imps); every row it adds or merges carries it.
+function add(list,card,ccy,ib){const id=rid,have=bare(),alt=bare(),far=(a,b)=>Math.abs(new Date(a)-new Date(b))/864e5,fc=ccy&&ccy!=homeC()?ccy:"",rec=t=>String(t.id).startsWith("rec-");
+ const pend=S.tx.filter(t=>unmatched(t)||rec(t)&&t.auto&&!t.inc),ps=new Set(pend);let n=0,ni=0,nm=0,nq=0;const sk=[];
+ S.tx.forEach(t=>{if(t.card==card&&!ps.has(t)){const k=t.src||id(t);have[k]=(have[k]||0)+1;if(t.src){const c=id(t);alt[c]=(alt[c]||0)+1}}});
+ list.forEach(x=>{const k=id(x);if(have[k]>0||alt[k]>0){have[k]>0?have[k]--:alt[k]--;sk.push({date:x.date,desc:x.desc,amt:x.amt,card});return}
   // A bill made from a statement's standing order (id "rec-...") is replaced only by a row on its own card, within 7 days of its set
   // day, with the same amount or the same description (a bill whose amount changes each month).
   // How the row was paid breaks ties: paid by phone prefers a purchase from a Wallet / Apple Pay notification (t.via "w"), anything else prefers the others.
-  if(!x.inc){const mob=/נייד|mobile|wallet|apple|google pay/i.test(x.pay||""),same=t=>Math.abs(t.amt-x.amt)<.005,
-   ok=pend.filter(t=>String(t.id).startsWith("rec-")?t.card==card&&(same(t)||t.desc==x.desc)&&far(t.date,x.date)<=7:same(t)&&far(t.date,x.date)<=2).sort((a,b)=>(b.card==card)-(a.card==card)||(x.pay?((b.via=="w")==mob)-((a.via=="w")==mob):0)||far(a.date,x.date)-far(b.date,x.date)),t=ok[0];
-   if(t){pend.splice(pend.indexOf(t),1);if(t.desc&&t.desc!=x.desc&&!t.note)t.note=t.desc.slice(0,500);if(t.cat=="Other")t.cat=guess(x.desc,x.hint);
-    t.date=x.date;t.desc=x.desc;t.amt=x.amt;t.card=card;delete t.auto;if(x.fx)t.fx={c:x.fx.c,a:x.fx.a,r:x.amt/x.fx.a,m:1};else if(t.fx&&t.fx.a){t.fx.r=x.amt/t.fx.a;t.fx.m=1}nm++;return}}
-  const t={id:uid(),at:Date.now(),date:x.date,desc:x.desc,amt:x.amt,card,cat:x.inc?"":guess(x.desc,x.hint)};
-  if(x.inc){t.inc=1;ni++}else{n++;if(x.fx)t.fx={c:x.fx.c,a:x.fx.a,r:x.amt/x.fx.a,m:1};else if(ccy&&ccy!=homeC()){t.fx={c:ccy,a:x.amt,r:0};t.src=id(x);t.amt=0}trips().forEach(y=>{if(tripFits(y,t))addTag(t,y.tag)})}S.tx.push(t)});
- save();return[n,ni,nm]}
+  // A statement in another currency (fc) is matched on the amount paid in that currency; a row with a foreign amount on both sides too.
+  if(!x.inc){const mob=/נייד|mobile|wallet|apple|google pay/i.test(x.pay||""),
+   same=t=>fc?!!t.fx&&t.fx.c==fc&&Math.abs(t.fx.a-x.amt)<.005:Math.abs(t.amt-x.amt)<.005||!!(x.fx&&t.fx&&t.fx.c==x.fx.c&&Math.abs(t.fx.a-x.fx.a)<.005),
+   sure=t=>rec(t)||t.card==card||near(t.desc,x.desc),
+   ok=pend.filter(t=>rec(t)?t.card==card&&(same(t)||t.desc==x.desc)&&far(t.date,x.date)<=7:same(t)&&far(t.date,x.date)<=2).sort((a,b)=>sure(b)-sure(a)||(b.card==card)-(a.card==card)||(x.pay?((b.via=="w")==mob)-((a.via=="w")==mob):0)||far(a.date,x.date)-far(b.date,x.date)),t=ok[0];
+   if(t){pend.splice(pend.indexOf(t),1);const mk=!sure(t);t.was=snap(t);if(t.desc&&t.desc!=x.desc&&!t.note)t.note=t.desc.slice(0,500);if(t.cat=="Other")t.cat=guess(x.desc,x.hint);
+    t.date=x.date;t.desc=x.desc;t.card=card;delete t.auto;t.how="imp";t.src=id(x);if(ib)t.ib=ib;if(mk){t.mk=1;nq++}else{delete t.mk;nm++}
+    if(fc){t.fx={c:fc,a:x.amt,r:0};t.amt=0}else{t.amt=x.amt;if(x.fx)t.fx={c:x.fx.c,a:x.fx.a,r:x.amt/x.fx.a,m:1};else if(t.fx&&t.fx.a){t.fx.r=x.amt/t.fx.a;t.fx.m=1}}return}}
+  const t={id:uid(),at:Date.now(),date:x.date,desc:x.desc,amt:x.amt,card,cat:x.inc?"":guess(x.desc,x.hint),how:"imp"};if(ib)t.ib=ib;
+  if(x.inc){t.inc=1;ni++}else{n++;if(x.fx)t.fx={c:x.fx.c,a:x.fx.a,r:x.amt/x.fx.a,m:1};else if(fc){t.fx={c:fc,a:x.amt,r:0};t.src=id(x);t.amt=0}trips().forEach(y=>{if(tripFits(y,t))addTag(t,y.tag)})}S.tx.push(t)});
+ save();return[n,ni,nm,nq,sk]}
 // Phone inbox (cloud.js listens; docs/backend.md): an item is short texts sent by a phone automation: amt, desc, card, date, or the
 // raw title and text of a payment notification, which are read here. Nothing is dropped: an item without a readable amount
 // becomes a row with amount 0 so it can be fixed by hand. inboxAdd([[id,data]]) -> rows added; an id already saved is skipped.
@@ -300,7 +318,7 @@ function inboxRow(id,d){if(typeof d.say=="string"&&d.say&&!d.amt&&!d.desc){const
   sm=d.say?[...new Set([...cards,...cardNames()])].filter(c=>c!="Recurring").map(c=>[c,c.toLowerCase().split(/[^a-z]+/).find(w=>w.length>=3&&new RegExp("\\b"+w+"\\b","i").test(d.say))]).find(x=>x[1]):null,
   want=sm?sm[0]:s("card"),iw=(all.match(/\bwith\s+([a-z]{3,})/i)||[])[1],l4=(want.match(/(\d{4})\s*$/)||all.match(/[•*·.x]{2,}\s*(\d{4})/i)||[])[1],
   card=cards.find(c=>want&&c.toLowerCase()==want.toLowerCase())||(l4&&byDigits(cards,l4))||(want&&!/^\D*\d{4}$/.test(want)?want:"")||(iw&&cards.find(c=>c.toLowerCase().includes(iw.toLowerCase())))||defCard(),
-  pt=phoneTime(d.time),t={id,at:Date.now(),date:/^20\d{2}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(date)?date:ymd(),...(pt?{time:p2(pt[0])+":"+p2(pt[1])}:{}),desc,amt,card:canon(card),cat:desc?guess(desc):"Other",auto:1};
+  pt=phoneTime(d.time),t={id,at:Date.now(),date:/^20\d{2}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(date)?date:ymd(),...(pt?{time:p2(pt[0])+":"+p2(pt[1])}:{}),desc,amt,card:canon(card),cat:desc?guess(desc):"Other",auto:1,how:"phone"};
  // From a payment notification (Wallet / Apple Pay): the statement import prefers it for a row paid by phone.
  if(!d.say&&(s("title")||s("text")))t.via="w";
  // The card's words leave the place: "Coffee with Max card" becomes "Coffee".
@@ -492,6 +510,9 @@ function clean(o){const id=x=>String(x||"").replace(/[^\w:.-]/g,"")||uid();
   if(typeof t.time!="string"||!/^([01]\d|2[0-3]):[0-5]\d$/.test(t.time))delete t.time;
   if(!(t.at>0&&isFinite(t.at)))delete t.at;
   if(t.auto&&!t.inc)t.auto=1;else delete t.auto;if(t.via!="w")delete t.via;
+  if(!["hand","phone","imp","rec"].includes(t.how))delete t.how;if(t.ib!=null)t.ib=String(t.ib).replace(/[^\w:.-]/g,"");if(!t.ib)delete t.ib;
+  for(const k of["mk","solo"])if(t[k])t[k]=1;else delete t[k];
+  if(t.was&&typeof t.was=="object"){delete t.was.was;const w=clean({tx:[t.was]});if(w)t.was=w.tx[0];else delete t.was}else delete t.was;
   if(t.fx&&typeof t.fx=="object"&&CCY[t.fx.c]&&isFinite(t.fx.a)&&isFinite(t.fx.r)&&t.fx.r>=0)t.fx=Object.assign({c:t.fx.c,a:+t.fx.a,r:+t.fx.r},t.fx.m?{m:1}:{});else delete t.fx;
   if(Array.isArray(t.split))t.split=t.split.filter(p=>p&&typeof p.amt=="number"&&isFinite(p.amt)).map(p=>({cat:String(p.cat||"Other"),amt:p.amt}));fitSplit(t)});
  if(!Array.isArray(o.recur))o.recur=[];o.recur.forEach(r=>{r.id=id(r.id);r.amt=+r.amt||0;r.day=Math.min(28,Math.max(1,parseInt(r.day)||1));r.desc=String(r.desc||"");if(r.inc)r.inc=1;else delete r.inc;if(r.st&&!r.inc)r.st=1;else delete r.st});
@@ -510,6 +531,9 @@ function clean(o){const id=x=>String(x||"").replace(/[^\w:.-]/g,"")||uid();
    if(x.cats&&typeof x.cats=="object"){const c=bare();for(const k in x.cats)if(+x.cats[k]>0)c[k]=+x.cats[k];if(Object.keys(c).length)y.cats=c}
    return y}).filter(y=>y.tag&&!seen.has(y.tag)&&seen.add(y.tag));if(!o.trips.length)delete o.trips}else delete o.trips;
  if(!(o.trips||[]).some(x=>x.tag==o.trip))delete o.trip;
+ // Imports (Recent page): when, which cards, and the rows skipped as already saved.
+ if(Array.isArray(o.imps)){o.imps=o.imps.filter(x=>x&&typeof x=="object").slice(-20).map(x=>({id:String(x.id||"").replace(/[^\w:.-]/g,""),at:+x.at||0,cards:(Array.isArray(x.cards)?x.cards:[]).slice(0,20).map(c=>String(c).slice(0,200)),
+  sk:(Array.isArray(x.sk)?x.sk:[]).slice(0,200).filter(s=>s&&typeof s=="object").map(s=>({date:String(s.date||"").slice(0,10),desc:String(s.desc||"").slice(0,200),amt:+s.amt||0,card:String(s.card||"").slice(0,200)}))})).filter(x=>x.id);if(!o.imps.length)delete o.imps}else delete o.imps;
  if(o.hide&&typeof o.hide=="object"){const h=bare();for(const k in o.hide){const x=o.hide[k];if(x===1)h[k]=1;else if(Array.isArray(x)){const a=x.filter(c=>typeof c=="string");if(a.length)h[k]=a}}o.hide=h}else delete o.hide;
  for(const k of["rules","alias","icon"])if(o[k]&&typeof o[k]=="object")for(const c in o[k])o[k][c]=String(o[k][c]).slice(0,k=="icon"?8:1e4);else delete o[k];
  return Object.assign({tx:[],rules:{},cur:"₪"},own(o))}
@@ -519,7 +543,7 @@ async function changeHome(nw){const old=homeC();if(nw==old)return render();
   if(confirm("Convert your saved amounts from "+old+" to "+nw+" at today's rate? OK = convert everything. Cancel = keep the numbers as they are (only the currency changes).")){
    const r=await getRate(old,nw,ymd());if(!r){alert("Couldn't get today's "+old+" to "+nw+" rate (offline?). Nothing was changed.");return render()}
    const snap=JSON.stringify({tx:S.tx,recur:S.recur,budget:S.budget,home:S.home,cur:S.cur,buy:S.buy});
-   S.tx.forEach(t=>{const sg=t.amt<0?-1:1;t.amt=r2(t.amt*r);if(t.split)t.split.forEach(p=>p.amt=r2(p.amt*r));
+   S.tx.forEach(t=>{const sg=t.amt<0?-1:1;t.amt=r2(t.amt*r);if(t.was)t.was.amt=r2(t.was.amt*r);if(t.split)t.split.forEach(p=>p.amt=r2(p.amt*r));
     if(t.fx){if(t.fx.c==nw){t.amt=r2(sg*Math.abs(t.fx.a));delete t.fx}else if(t.fx.a)t.fx.r=t.amt/t.fx.a}fitSplit(t)});
    S.recur.forEach(x=>x.amt=r2(x.amt*r));
    if(S.budget){S.budget.total=r2(S.budget.total*r);for(const k in S.budget.cats)S.budget.cats[k]=r2(S.budget.cats[k]*r)}
@@ -581,7 +605,7 @@ const later=f=>setTimeout(f,0);
 // An added purchase that was left empty is dropped, but only from an earlier day: today's may be one another device is still typing.
 function dropEmpty(){const d=ymd();S.tx=S.tx.filter(t=>t.amt||t.desc||t.date>=d)}
 const undo=[];let toastT=null;
-function pushUndo(label,fn){undo.push({label,fn});if(undo.length>20)undo.shift();showToast()}
+function pushUndo(label,fn,see){undo.push({label,fn,see});if(undo.length>20)undo.shift();showToast()}
 // Budget levels: 0 under 80%, 1 from 80% up to the budget, 2 over it. One definition for the alert line and the notice.
 const bLvl=(x,b)=>b>0?(x>b?2:x>=b*.8?1:0):0;
 // Budget notice: when a category (or the whole budget) rises to a higher level than the last time the same month was drawn
@@ -593,7 +617,7 @@ function budNote(bOn,m,B,by,tot){if(!bOn)return;const L={t:bLvl(tot,B.total),c:b
  S.cats.forEach(c=>{if((L.c[c]||0)>(was.L.c[c]||0))msg.push(c+(L.c[c]==2?" is over budget":" passed 80% of its budget"))});
  if(!msg.length)return;const el=$("bnote");el.textContent=msg.join(" · ");el.hidden=false;clearTimeout(bnT);bnT=setTimeout(()=>{el.hidden=true},8000)}
 function showToast(){const el=$("toast");clearTimeout(toastT);if(!undo.length){el.hidden=true;return}
- const u=undo[undo.length-1];el.innerHTML=`<span>${esc(u.label)}</span><button id="undo">Undo</button>`;el.classList.remove("out");el.hidden=false;toastT=setTimeout(()=>slideAway(el),8000)}
+ const u=undo[undo.length-1];el.innerHTML=`<span>${esc(u.label)}</span>${u.see?`<button data-p="${u.see}">See</button>`:""}<button id="undo">Undo</button>`;el.classList.remove("out");el.hidden=false;toastT=setTimeout(()=>slideAway(el),8000)}
 // ---- Motion (2026-11-19) ---- Off when the device asks for reduced motion, and under test automation (so tests read final values).
 const MOTION=()=>!navigator.webdriver&&!(window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches);
 const BOOT=$("boot").innerHTML;function bootLoading(){$("boot").innerHTML=BOOT}
@@ -627,7 +651,7 @@ const mGlow=new Map();
 function glow(){const now=performance.now();for(const[id,t]of mGlow){if(now-t>1600){mGlow.delete(id);continue}const b=document.querySelector(`#rows [data-del="${CSS.escape(id)}"]`);if(b){const r=b.closest("tr");r.classList.add("new");r.style.animationDelay=-(now-t)+"ms"}}}
 // ---- Phone (2026-11-19): panels are pages, and + opens a sheet that slides up to add an expense or income. ----
 const PHONE=()=>!!(window.matchMedia&&matchMedia("(max-width:640px)").matches);
-const PTITLE={imp:"Import",crd:"Cards",rec:"Recurring",bud:"Budget",trp:"Trips",mer:"Merchants",acc:"Account",how:"How to",wrk:"Work"};
+const PTITLE={imp:"Import",rcn:"Recent",crd:"Cards",rec:"Recurring",bud:"Budget",trp:"Trips",mer:"Merchants",acc:"Account",how:"How to",wrk:"Work"};
 let shKind="exp";
 function sheetKind(k){shKind=k;document.querySelectorAll("[data-kind]").forEach(b=>b.classList.toggle("on",b.dataset.kind==k));document.querySelector("#shform .shx").hidden=k=="inc";
  $("shdesc").placeholder=k=="inc"?"From (salary, gift, refund)":"Description (shop, what for)"}
@@ -651,7 +675,7 @@ window.addEventListener("popstate",()=>{if(navSkip){navSkip=false;navSync();retu
  if(panel||rp){panel=null;rp=false;render();window.scrollTo(0,0)}else if(tagV)tagClose()});
 function sheetSave(){const a=parseFloat(String($("shamt").value).replace(",","."));if(!(a>0)){$("shmsg").textContent="Enter an amount.";$("shamt").focus();return}
  const d=/^\d{4}-\d{2}-\d{2}$/.test($("shdate").value)?$("shdate").value:ymd(),tm=/^\d{2}:\d{2}$/.test($("shtime").value)?{time:$("shtime").value}:{},desc=$("shdesc").value.trim().slice(0,1e4),id=uid(),inc=shKind=="inc",bc=buyC(),hc=homeC();
- const x=inc?{id,at:Date.now(),date:d,...tm,desc,amt:a,inc:1,card:"",cat:""}:{id,at:Date.now(),date:d,...tm,desc,amt:a,card:$("shcard").value||"My card",cat:$("shcat").value||guess(desc)};
+ const x=inc?{id,at:Date.now(),date:d,...tm,desc,amt:a,inc:1,card:"",cat:"",how:"hand"}:{id,at:Date.now(),date:d,...tm,desc,amt:a,card:$("shcard").value||"My card",cat:$("shcat").value||guess(desc),how:"hand"};
  if(bc!=hc){x.fx={c:bc,a,r:0};x.amt=0}
  tagNew(x,1);S.tx.push(x);newTid=id;pushUndo("Added “"+(desc||(inc?"income":"expense")).slice(0,28)+"”",()=>{S.tx=S.tx.filter(t=>t.id!=id)});
  pendingMonth=pk(d);q="";$("q").value="";if(cat&&(inc||x.cat!=cat))cat=null;
@@ -675,8 +699,8 @@ const hm=()=>new Date().toTimeString().slice(0,5);
 let pendingMonth=null,focusTid=null,focusSp=null,newTid=null,lastM="";
 function addPurchase(inc){const id=uid(),d=ymd();
  dropEmpty();q="";$("q").value="";
- if(inc){const x={id,at:Date.now(),date:d,time:hm(),desc:"",amt:0,inc:1,card:"",cat:""};tagNew(x,1);S.tx.push(x);cardF="all";cat=null}
- else{const x={id,at:Date.now(),date:d,time:hm(),desc:"",amt:0,card:cardF!="all"?cardF:defCard(),cat:cat||"Other"};tagNew(x,1);S.tx.push(x);
+ if(inc){const x={id,at:Date.now(),date:d,time:hm(),desc:"",amt:0,inc:1,card:"",cat:"",how:"hand"};tagNew(x,1);S.tx.push(x);cardF="all";cat=null}
+ else{const x={id,at:Date.now(),date:d,time:hm(),desc:"",amt:0,card:cardF!="all"?cardF:defCard(),cat:cat||"Other",how:"hand"};tagNew(x,1);S.tx.push(x);
   if(buyC()!=homeC()){x.fx={c:buyC(),a:0,r:0};getRate(buyC(),homeC(),d).then(r=>{if(x.fx&&!x.fx.r){x.fx.r=r;if(S.tx.includes(x)){save();render()}}})}}
  pendingMonth=pk(d);focusTid=newTid=id;if(!["date","at"].includes(S.sk||"date")||S.sd=="asc")showAll=true;save();render()}
 function render(){$("sample").hidden=S.tx.length>0;
@@ -689,8 +713,8 @@ function render(){$("sample").hidden=S.tx.length>0;
  if(cardF!="all"&&!CL.includes(cardF))cardF="all";
  const rc=[...new Set(["Recurring",...CL])],copt=s=>rc.map(c=>`<option${c==s?" selected":""}>${esc(c)}</option>`).join("");
  // A panel that closes with nothing else opening fades up and away; switching straight to another panel swaps at once.
- if(panel=="trp")trpDraw();
- ["imp","crd","rec","bud","trp","mer","acc","how","wrk"].forEach(p=>{const el=$("p-"+p),off=panel!=p;if(!off){el.classList.remove("pout");el.hidden=false;return}
+ if(panel=="trp")trpDraw();if(panel=="rcn")rcnDraw();
+ ["imp","rcn","crd","rec","bud","trp","mer","acc","how","wrk"].forEach(p=>{const el=$("p-"+p),off=panel!=p;if(!off){el.classList.remove("pout");el.hidden=false;return}
   if(el.hidden||el.classList.contains("pout"))return;
   if(MOTION()&&!panel&&!rp&&!PHONE()){el.classList.add("pout");setTimeout(()=>{if(panel!=p){el.hidden=true}el.classList.remove("pout")},200)}else el.hidden=true});workRender();
  document.querySelectorAll("[data-p]").forEach(b=>b.classList.toggle("on",b.dataset.p==panel));
@@ -789,7 +813,7 @@ function render(){$("sample").hidden=S.tx.length>0;
  const soonest=dstr(new Date(Date.now()-40*864e5));
  // h1: a purchase in the home currency (and Buying in is the home currency) gets only a small currency mark before its amount.
  $("rows").innerHTML=list.length?vis.map(t=>{const os=ORDER.includes(t.cat)||t.inc&&!t.cat?ORDER:[...ORDER,t.cat],sl=sp(t),sg=t.amt<0?-1:1,h1=!t.inc&&!t.fx&&buyC()==homeC(),
-   spl=sl.map((p,i)=>`<div class="sp"><select data-sp="${t.id}" data-i="${i}" data-f="cat" aria-label="Category of this part">${(ORDER.includes(p.cat)?ORDER:[...ORDER,p.cat]).map(c=>`<option value="${esc(c)}"${c==p.cat?" selected":""}>${ic(c)}${esc(c)}</option>`).join("")}</select><input type="number" step="0.01" min="0" data-sp="${t.id}" data-i="${i}" data-f="amt" value="${esc(Math.abs(p.amt)||"")}" placeholder="Amount" aria-label="Amount of this part"><button class="x" data-spdel="${t.id}" data-i="${i}" aria-label="Remove this part">✕</button></div>`).join("")+(sl.length?`<small class="c sr">${fmt(sg*parts(t)[0][1])} stays in ${esc(t.cat)}</small>`:""),note=t.inc?(t.cat?"paid back":"income"):[t.amt<0?"refund":"",pct(t.card)==100?"":pct(t.card)?"counts "+fmt(v(t)):"not counted",t.auto&&t.date>=soonest?"not on a statement yet":""].filter(Boolean).join(" · ");
+   spl=sl.map((p,i)=>`<div class="sp"><select data-sp="${t.id}" data-i="${i}" data-f="cat" aria-label="Category of this part">${(ORDER.includes(p.cat)?ORDER:[...ORDER,p.cat]).map(c=>`<option value="${esc(c)}"${c==p.cat?" selected":""}>${ic(c)}${esc(c)}</option>`).join("")}</select><input type="number" step="0.01" min="0" data-sp="${t.id}" data-i="${i}" data-f="amt" value="${esc(Math.abs(p.amt)||"")}" placeholder="Amount" aria-label="Amount of this part"><button class="x" data-spdel="${t.id}" data-i="${i}" aria-label="Remove this part">✕</button></div>`).join("")+(sl.length?`<small class="c sr">${fmt(sg*parts(t)[0][1])} stays in ${esc(t.cat)}</small>`:""),note=t.inc?(t.cat?"paid back":"income"):[t.amt<0?"refund":"",pct(t.card)==100?"":pct(t.card)?"counts "+fmt(v(t)):"not counted",t.auto&&t.date>=soonest?"not on a statement yet":"",t.mk?"maybe match: check in Recent":""].filter(Boolean).join(" · ");
   return `<tr class="${t.skip?"skip":""}${t.inc?" inc":""}"><td class="d"><button type="button" class="dtb" data-dt="${t.id}">${dtTxt(t.date,t.time)}</button><input type="date" class="vh" tabindex="-1" aria-hidden="true" data-tid="${t.id}" data-f="date" value="${t.date}"><input type="time" class="vh" tabindex="-1" aria-hidden="true" data-tid="${t.id}" data-f="time" value="${t.time||""}"></td>
   <td class="ds"><input dir="auto" data-tid="${t.id}" data-f="desc" placeholder="Description" value="${esc(t.desc)}" style="min-width:190px"><input dir="auto" class="nt" data-tid="${t.id}" data-f="note" placeholder="+ note" value="${esc(t.note||"")}" aria-label="Note"></td>
   <td class="ct"><select data-id="${t.id}" aria-label="Category">${t.inc?`<option value="">Income</option>`:""}${os.map(c=>`<option value="${esc(c)}"${c==t.cat?" selected":""}>${t.inc?"Back: ":""}${ic(c)}${esc(c)}</option>`).join("")}${t.inc?"":`<option value="__inc">💰 Income</option><option data-split="1" value="${esc(t.cat)}">Split…</option>`}</select>${spl}</td>
@@ -808,6 +832,60 @@ function render(){$("sample").hidden=S.tx.length>0;
  // A new expense: its row glows and the page glides to it before the cursor goes in.
  if(focusTid){const el=document.querySelector(`[data-tid="${focusTid}"][data-f="desc"]`);if(el){if(MOTION()){mGlow.set(focusTid,performance.now());glow();el.scrollIntoView({behavior:"smooth",block:"center"});el.focus({preventScroll:true})}else el.focus()}focusTid=null}
 }
+// Recent page (2026-12-06, More → Recent): what came in lately, newest first, grouped by how it came (each import; the phone and typed
+// rows per day), with what happened to every row: new from a statement, merged with one you had added (sure or maybe), or not on a
+// statement yet. Tick rows to merge two or delete; a merged row can be split again ("Not the same"); an import can be undone.
+let rcnSeg="all";const rcnPick=new Set();
+const HOWN={hand:"typed by you",phone:"from the phone",imp:"from a statement",rec:"recurring"},
+ BADGE={new:"New",mg:"Merged",mk:"Maybe",open:"Not on a statement yet",inc:"Income",rec:"Bill",ok:"On a statement"},
+ rst=t=>t.mk?"mk":t.was?"mg":t.inc?"inc":t.ib?"new":unmatched(t)?"open":howOf(t)=="rec"?"rec":"ok",
+ rWhen=ms=>{const d=new Date(ms);return d.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+" "+d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})},
+ rDate=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)?tday(d):esc(d),
+ isStmt=t=>howOf(t)=="imp"||!!t.ib||t.src!=null;
+function rcnDraw(){const since=Date.now()-60*864e5,imps=Array.isArray(S.imps)?S.imps:[],G=new Map(),
+  grp=(k,o)=>{if(!G.has(k))G.set(k,Object.assign({k,rows:[],at:0},o));return G.get(k)};
+ for(const id of rcnPick)if(!S.tx.some(t=>t.id==id))rcnPick.delete(id);
+ imps.forEach(x=>grp("i:"+x.id,{kind:"imp",imp:x,at:x.at}));
+ for(const t of S.tx){if(t.ib){const g=grp("i:"+t.ib,{kind:"imp"});g.rows.push(t);if(!g.imp)g.at=Math.max(g.at,t.at||0);continue}
+  if(!(t.at>since))continue;const h=howOf(t),g=grp(h+":"+dstr(new Date(t.at)),{kind:h});g.rows.push(t);g.at=Math.max(g.at,t.at)}
+ const nMk=S.tx.filter(t=>t.mk).length,nOpen=S.tx.filter(t=>unmatched(t)&&t.at>since).length;if(rcnSeg=="mk"&&!nMk)rcnSeg="all";
+ $("rcnseg").innerHTML=[["all","All"],["mk","Maybe",nMk],["open","No statement",nOpen]].map(([k,l,c])=>`<button data-rseg="${k}" class="${rcnSeg==k?"on":""}" aria-pressed="${rcnSeg==k}">${l}${c!=null?` <span class="cnt">${c}</span>`:""}</button>`).join("");
+ const row=t=>{const s=rst(t),w=t.was,on=rcnPick.has(t.id);return `<div class="rr${on?" on":""} r-${s}"><input type="checkbox" data-rsel="${t.id}"${on?" checked":""} aria-label="Select ${esc(t.desc||"row")}">
+  <span class="rd">${rDate(t.date)}</span><span class="rn"><span dir="auto">${esc(t.desc||"(no description)")}</span><small dir="auto"><span class="rdm">${rDate(t.date)} · </span>${esc(t.card||"")}${t.cat&&!t.inc?" · "+ic(t.cat)+esc(t.cat):""}</small></span><span class="ra">${fmt(t.amt,2)}${fxLine(t)}</span><span class="bdg b-${s}">${BADGE[s]}</span><button class="x" data-rdel="${t.id}" aria-label="Delete ${esc(t.desc||"row")}">✕</button>
+  ${w?`<div class="rw"><span>${s=="mk"?"Only the amount and date match. ":""}Was <b dir="auto">${esc(w.desc||"(no description)")}</b> · ${rDate(w.date)} · <span dir="auto">${esc(w.card||"")}</span> · ${HOWN[howOf(w)]}</span><span class="row">${s=="mk"?`<button class="pri" data-rok="${t.id}">Same purchase</button>`:""}<button data-run="${t.id}">Not the same</button></span></div>`:""}</div>`};
+ const byD=(a,b)=>b.date.localeCompare(a.date)||(b.at||0)-(a.at||0);let h="";
+ if(rcnSeg!="all"){const l=S.tx.filter(t=>rcnSeg=="mk"?t.mk:unmatched(t)&&t.at>since).sort(byD);
+  h=`<div class="rg"><div class="sub">${rcnSeg=="mk"?"Merged because the amount and date match, but the card and the description do not. Check each one.":"Purchases you typed or sent from the phone in the last 60 days that no statement has matched yet. Cash purchases stay here."}</div>${l.map(row).join("")||`<div class="sub">None.</div>`}</div>`}
+ else{if(nMk)h+=`<button class="rban" data-rseg="mk">⚠ ${nMk} maybe match${nMk==1?"":"es"} to check ›</button>`;
+  h+=[...G.values()].filter(g=>g.rows.length||g.imp&&g.imp.sk.length).sort((a,b)=>b.at-a.at).slice(0,30).map(g=>{let hd;
+   if(g.kind=="imp"&&g.k.startsWith("i:")){const ib=g.k.slice(2),x=g.imp,cs=x?x.cards:[...new Set(g.rows.map(t=>t.card))],c=k=>g.rows.filter(t=>rst(t)==k).length,sk=x?x.sk:[];
+    hd=`<div class="rgh"><span><b>Statement import</b> <span class="sub" dir="auto">${esc(cs.join(", "))}${g.at?" · "+esc(rWhen(g.at)):""}</span></span>${g.rows.length?`<button class="danger" data-rundo="${ib}">Undo import</button>`:""}</div>
+     <div class="rsum">${[["new","new"],["mg","merged"],["mk","maybe"],["inc","income"]].map(([k,l])=>c(k)?`<span class="bdg b-${k}">${c(k)} ${l}</span>`:"").join("")}${sk.length?`<span class="bdg b-ok">${sk.length} already saved</span>`:""}</div>`+
+     (sk.length?`<details class="rsk"><summary>${sk.length} skipped: already saved</summary>${sk.map(s=>`<div class="rr sk"><span></span><span class="rd">${rDate(s.date)}</span><span class="rn"><span dir="auto">${esc(s.desc)}</span><small dir="auto">${esc(s.card)}</small></span><span class="ra">${fmt(s.amt,2)}</span></div>`).join("")}</details>`:"")}
+   else hd=`<div class="rgh"><span><b>${{hand:"Typed by you",phone:"From the phone",rec:"Recurring bills",imp:"From a statement"}[g.kind]}</b> <span class="sub">${esc(rWhen(g.at).replace(/ \d\d:\d\d$/,""))} · ${g.rows.length}</span></span></div>`;
+   return `<div class="rg">${hd}${g.rows.sort(byD).map(row).join("")}</div>`}).join("")||`<div class="sub">Nothing added in the last 60 days.</div>`}
+ $("rcnlist").innerHTML=h;
+ const n=rcnPick.size,el=$("rcnsel");el.hidden=!n;if(n)el.innerHTML=`<span>${n} selected</span><button class="pri" data-rmerge${n==2?"":" disabled"} title="Pick exactly two">Merge${n==2?"":" (pick 2)"}</button><button class="danger" data-rdels>Delete</button><button data-rclr>Clear</button>`}
+function rcnUnmerge(id){const i=S.tx.findIndex(x=>x.id==id),t=S.tx[i];if(!t||!t.was)return;const before=JSON.stringify(t);
+ const s={id:uid(),at:Date.now(),date:t.date,desc:t.desc,amt:t.amt,card:t.card,cat:guess(t.desc),how:"imp"};if(t.ib)s.ib=t.ib;if(t.src!=null)s.src=t.src;if(t.fx)s.fx=Object.assign({},t.fx);
+ trips().forEach(y=>{if(tripFits(y,s))addTag(s,y.tag)});
+ const back=Object.assign(t.was,{solo:1});S.tx.splice(i,1,back);S.tx.push(s);
+ pushUndo("Split again: “"+(back.desc||"purchase").slice(0,24)+"”",()=>{S.tx=S.tx.filter(x=>x.id!=s.id);const j=S.tx.findIndex(x=>x.id==id);if(j>=0)S.tx[j]=JSON.parse(before)});save();render()}
+// Undo an import: its new rows go, the rows it merged into are put back as they were (and can be matched again).
+function rcnUndoImp(ib){const gone=S.tx.filter(t=>t.ib==ib),ids=new Set(gone.map(t=>t.id)),imps=(S.imps||[]).slice(),b=gone.filter(t=>t.was).length;
+ S.tx=S.tx.filter(t=>t.ib!=ib).concat(gone.filter(t=>t.was).map(t=>t.was));S.imps=imps.filter(x=>x.id!=ib);
+ pushUndo(`Import undone: ${gone.length-b} removed${b?`, ${b} put back as before`:""}`,()=>{S.tx=S.tx.filter(t=>!ids.has(t.id)).concat(gone);S.imps=imps});save();render()}
+// Merge two picked rows into one: the statement's row (else the one added first) keeps its date, description, amount and card; your
+// category, split and note come from the other one. It remembers the other row, so "Not the same" splits them again.
+function rcnMerge(){const[a,b]=[...rcnPick].map(id=>S.tx.find(t=>t.id==id));if(!a||!b)return;
+ const[s,o]=isStmt(b)>isStmt(a)||isStmt(b)==isStmt(a)&&(b.at||0)<(a.at||0)?[b,a]:[a,b],bs=JSON.stringify(s),bo=JSON.stringify(o),i=S.tx.indexOf(o);
+ if(!s.was)s.was=snap(o);
+ if(!o.inc&&!s.inc&&o.cat&&o.cat!="Other"&&(!isStmt(o)||s.cat=="Other")){s.cat=o.cat;if(o.split)s.split=JSON.parse(JSON.stringify(o.split));else delete s.split;fitSplit(s)}
+ const nt=[s.note,o.note,o.desc&&o.desc!=s.desc&&!isStmt(o)?o.desc:""].filter(Boolean);if(nt.length)s.note=[...new Set(nt)].join(" · ").slice(0,500);
+ delete s.mk;delete s.auto;S.tx.splice(i,1);rcnPick.clear();
+ pushUndo("Merged 2 rows",()=>{const j=S.tx.findIndex(x=>x.id==s.id);if(j>=0)S.tx[j]=JSON.parse(bs);S.tx.push(JSON.parse(bo))});save();render()}
+function rcnDelSel(){const gone=S.tx.filter(t=>rcnPick.has(t.id));S.tx=S.tx.filter(t=>!rcnPick.has(t.id));rcnPick.clear();
+ pushUndo("Deleted "+gone.length+" row"+(gone.length==1?"":"s"),()=>{S.tx=S.tx.concat(gone)});save();render()}
 // Trips page (More → Trips, or the tag chips): the trips, which one is current, what the main screen hides; a trip's own page.
 // The form is static markup (index.html #trpform), filled once when it opens, so a redraw (sync, rates) never wipes what is typed.
 const tday=d=>new Date(d+"T12:00").toLocaleDateString("en-GB",{day:"numeric",month:"short"}),tdates=x=>x.from?(x.to?tday(x.from)+(x.to!=x.from?" – "+tday(x.to):""):"from "+tday(x.from)):"";
@@ -916,8 +994,9 @@ $("go").onclick=()=>{const m=$("msg"),sl=/נטו|וטנ/.test($("paste").value)&
   cardOf=d=>!d||td==d?typed:byDigits(CL,d)||(!td&&d==main?typed:"Card "+d);
  p.forEach(x=>{const c=cardOf(x.d4);if(!g.has(c))g.set(c,[]);g.get(c).push(x)});
  g.forEach((l,c)=>{if(c==typed||!CL.includes(c))S.cards[c]=+$("irule").value});
- let n=0,ni=0,nm=0;g.forEach((l,c)=>{const r=add(l,c,$("icur").value);n+=r[0];ni+=r[1];nm+=r[2]});const sk=p.length-n-ni-nm;
- m.textContent=`Added ${n} purchase${n==1?"":"s"}${ni?` and ${ni} income`:""}${nm?`, matched ${nm} you had already added`:""}${sk?`, skipped ${sk} already saved`:""}${g.size>1?`, on ${g.size} cards (${[...g.keys()].join(", ")})`:""}.`;
+ const ib="i"+Date.now().toString(36),skl=[];let n=0,ni=0,nm=0,nq=0;g.forEach((l,c)=>{const r=add(l,c,$("icur").value,ib);n+=r[0];ni+=r[1];nm+=r[2];nq+=r[3];skl.push(...r[4])});const sk=skl.length;
+ S.imps=(Array.isArray(S.imps)?S.imps:[]).concat({id:ib,at:Date.now(),cards:[...g.keys()],sk:skl.slice(0,200)}).slice(-20);save();
+ m.textContent=`Added ${n} purchase${n==1?"":"s"}${ni?` and ${ni} income`:""}${nm?`, matched ${nm} you had already added`:""}${nq?`, ${nq} maybe match${nq==1?"":"es"} to check`:""}${sk?`, skipped ${sk} already saved`:""}${g.size>1?`, on ${g.size} cards (${[...g.keys()].join(", ")})`:""}.`;$("imprcn").hidden=false;
  // Standing orders ("הוראת קבע") not yet in Recurring are offered as recurring bills, one button each (latest row of each).
  const so=new Map();g.forEach((l,c)=>l.filter(x=>x.so&&!x.inc&&x.amt>0).forEach(x=>{const k=c+"|"+x.desc,o=so.get(k);if(!o||o.date<x.date)so.set(k,{desc:x.desc,amt:x.amt,date:x.date,card:c})}));
  recOffer=[...so.values()].filter(o=>!S.recur.some(r=>!r.inc&&(r.card||"Recurring")==o.card&&(r.desc==o.desc||Math.abs(r.amt-o.amt)<.005)));
@@ -945,7 +1024,7 @@ function recGen(){
  const today=ymd(),nowM=today.slice(0,7);
  S.recur.forEach(r=>{let m=r.start,g=0;
   while(m&&m<=nowM&&g++<120){const k=r.id+":"+m,dt=m+"-"+String(Math.min(r.day||1,28)).padStart(2,"0");
-   if(!S.recDone[k]&&dt<=today){S.recDone[k]=1;S.tx.push(r.inc?{id:"rec-"+k,at:Date.now(),date:dt,desc:r.desc,amt:Math.abs(r.amt),inc:1,card:"",cat:""}:{id:"rec-"+k,at:Date.now(),date:dt,desc:r.desc,amt:r.amt,card:r.card||"Recurring",cat:guess(r.desc),...(r.st?{auto:1}:{})})}
+   if(!S.recDone[k]&&dt<=today){S.recDone[k]=1;S.tx.push(r.inc?{id:"rec-"+k,at:Date.now(),date:dt,desc:r.desc,amt:Math.abs(r.amt),inc:1,card:"",cat:""}:{id:"rec-"+k,at:Date.now(),date:dt,desc:r.desc,amt:r.amt,card:r.card||"Recurring",cat:guess(r.desc),how:"rec",...(r.st?{auto:1}:{})})}
    const[y,mo]=m.split("-").map(Number);m=mo==12?(y+1)+"-01":y+"-"+String(mo+1).padStart(2,"0")}});
  save()}
 function addRec(){const d=$("rdesc").value.trim(),a=parseFloat($("ramt").value),inc=$("rkind").value=="inc";if(!d||!a)return;
@@ -974,7 +1053,7 @@ function delCat(i){const old=S.cats[i],oAlias=bare(S.alias),oRules=bare(),oTx=S.
  for(const b of BASE)if((S.alias[b]||b)==old)S.alias[b]="Other";
  if(cat==old)cat=null;catMsg="";pushUndo("Deleted category “"+old+"”",()=>{S.cats.splice(Math.min(i,S.cats.length),0,old);S.alias=oAlias;Object.assign(S.rules,oRules);if(oBud)bud().cats[old]=oBud;S.tx.forEach(t=>{if(oTx.includes(t.id))t.cat=old});oSp.forEach(([id,i])=>{const t=S.tx.find(y=>y.id==id),p=t&&sp(t)[i];if(p&&p.cat=="Other")p.cat=old})});save();render()}
 let wp=false;$("wipe").onclick=()=>{if(!wp){wp=true;$("wipe").textContent="Press again to delete everything";$("wmsg").textContent="This removes all purchases, recurring items and learned corrections.";setTimeout(()=>{wp=false;$("wipe").textContent="Delete all data";$("wmsg").textContent=""},6000);return}
- const snap={tx:S.tx,rules:S.rules,recur:S.recur,recDone:S.recDone};S.tx=[];S.rules=bare();S.recur=[];S.recDone=bare();pushUndo("Deleted all data",()=>{S.tx=snap.tx.concat(S.tx);S.rules=Object.assign(bare(snap.rules),S.rules);S.recur=snap.recur.concat(S.recur);S.recDone=Object.assign(bare(snap.recDone),S.recDone)});save();wp=false;cat=null;$("wipe").textContent="Delete all data";$("wmsg").textContent="All clear.";render()};
+ const snap={tx:S.tx,rules:S.rules,recur:S.recur,recDone:S.recDone,imps:S.imps};S.tx=[];delete S.imps;S.rules=bare();S.recur=[];S.recDone=bare();pushUndo("Deleted all data",()=>{S.tx=snap.tx.concat(S.tx);S.rules=Object.assign(bare(snap.rules),S.rules);S.recur=snap.recur.concat(S.recur);S.recDone=Object.assign(bare(snap.recDone),S.recDone);if(snap.imps)S.imps=snap.imps});save();wp=false;cat=null;$("wipe").textContent="Delete all data";$("wmsg").textContent="All clear.";render()};
 // Download my data / Restore from file (Account panel). The file holds everything in S. Restoring replaces what is saved, after a second press.
 $("dl").onclick=()=>{S.bak=ymd();const a=document.createElement("a"),u=URL.createObjectURL(new Blob([JSON.stringify({app:"spend-sorted",v:1,saved:new Date().toISOString(),data:S})],{type:"application/json"}));
  a.href=u;a.download="spend-backup-"+ymd()+".json";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);$("rsmsg").textContent="Saved to your downloads. Keep the file somewhere private.";save();render()};
@@ -1007,6 +1086,15 @@ function endDrag(){if(!drag)return;const d=drag;drag=null;if(!d.moved)return;
 document.addEventListener("pointerup",endDrag);document.addEventListener("pointercancel",endDrag);
 document.addEventListener("click",e=>{const t=e.target;
  if(t.id=="showall"){showAll=!showAll;render();return}
+ if(t.dataset.rseg){rcnSeg=t.dataset.rseg;render();return}
+ if(t.dataset.rsel){if(t.checked)rcnPick.add(t.dataset.rsel);else rcnPick.delete(t.dataset.rsel);render();return}
+ if(t.dataset.rdel){rcnPick.delete(t.dataset.rdel);delTx(t.dataset.rdel);return}
+ if(t.dataset.rok){const x=S.tx.find(y=>y.id==t.dataset.rok);if(x){delete x.mk;pushUndo("Marked as the same purchase",()=>{const y=S.tx.find(z=>z.id==x.id);if(y)y.mk=1});save();render()}return}
+ if(t.dataset.run){rcnUnmerge(t.dataset.run);return}
+ if(t.dataset.rundo){rcnUndoImp(t.dataset.rundo);return}
+ if(t.hasAttribute("data-rmerge")){rcnMerge();return}
+ if(t.hasAttribute("data-rdels")){rcnDelSel();return}
+ if(t.hasAttribute("data-rclr")){rcnPick.clear();render();return}
  if(t.id=="showmore"){cap+=100;render();return}
  if(t.id=="filebtn"){$("file").click();return}
  if(t.id=="themeb"){if(MOTION()){const h=document.documentElement;h.classList.add("themeswap");setTimeout(()=>h.classList.remove("themeswap"),450)}themeSet(THEMES[(THEMES.indexOf(themeGet())+1)%3]);return}

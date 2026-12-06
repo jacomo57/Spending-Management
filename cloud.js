@@ -80,7 +80,7 @@ function phoneListen(){const F=C.F,uid=C.user.uid;C.pkey="";C.pwait=false;phoneS
  C.unsub.push(F.onSnapshot(F.collection(C.db,"users",uid,"inbox"),{includeMetadataChanges:true},q=>{if(q.metadata.fromCache||!C.ready)return;
   const got=[];q.forEach(d=>{if(!d.metadata.hasPendingWrites)got.push([d.id,d.data()])});if(!got.length)return;
   const wn=workInbox(got),ids=inboxAdd(got);if(wn){save();remoteRender()}got.forEach(([id])=>F.deleteDoc(F.doc(C.db,"users",uid,"inbox",id)).catch(()=>{}));
-  if(ids.length){save();remoteRender();pushUndo("Added "+ids.length+" from your phone",()=>{S.tx=S.tx.filter(t=>!ids.includes(t.id))})}},()=>{}))}
+  if(ids.length){save();remoteRender();pushUndo("Added "+ids.length+" from your phone",()=>{S.tx=S.tx.filter(t=>!ids.includes(t.id))},"rcn")}},()=>{}))}
 document.addEventListener("click",e=>{const t=e.target;if(!t||!t.id&&!t.dataset)return;
  if(t.id=="pon"||t.id=="pnew")phoneKey(true);else if(t.id=="poff")phoneKey(false);
  else if(t.dataset.copy){const i=$(t.dataset.copy);if(i){i.select();(navigator.clipboard?navigator.clipboard.writeText(i.value):Promise.reject()).then(()=>{t.textContent="Copied"},()=>{try{document.execCommand("copy");t.textContent="Copied"}catch(x){}})}}});

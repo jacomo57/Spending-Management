@@ -1,10 +1,11 @@
 # Handoff (living: rewritten at every handoff, history goes to `docs/archive.md`)
 
-Last updated 2026-12-04. Project `C:\Claude\Spending Project`, branch `dev`, remote jacomo57/Spending-Management. A session reads `CLAUDE.md` and this file only.
+Last updated 2026-12-06. Project `C:\Claude\Spending Project`, branch `dev`, remote jacomo57/Spending-Management. A session reads `CLAUDE.md` and this file only.
 
 ## Where things stand
 - Live (2026-12-03): settings sync per setting (`data/prefs`, docs/backend.md); rules published the same day. Before it, a phone that was asleep or offline and saved any setting undid the month start day set on the PC.
-- 74 tests pass (`npm test`, `failures: 0`). Two flaky tests: an import test once timed out; the "own menus" test ("Split… from the menu splits: expected true, got false") fails about 1 run in 3, also on the code before the screenshot work. Rerun; fixing it is open.
+- ON DEV, NOT LIVE (2026-12-06): typed purchases now match statement rows like phone ones (sure / maybe), and More → Recent (docs/spec.md "Matching typed purchases and the Recent page"). Waiting for the user's look at the screenshots before release; they plan to import real statements from two cards right after (remind: Download my data first, one card at a time).
+- 76 tests pass (`npm test`, `failures: 0`). Two flaky tests: an import test once timed out; the "own menus" test ("Split… from the menu splits: expected true, got false") fails about 1 run in 3, also on the code before the screenshot work. Rerun; fixing it is open.
 - User opens the app rarely, mostly on the phone; the PC is for development. Small, revertable commits on `dev`.
 - Hebrew interface is parked, but keep it possible (start/end, not left/right, in new CSS). "Partner owes" is dropped. Dropped 2026-11-21: "Hey Google" / Gemini triggers and anything needing a paid server function.
 - Firebase sign-up stays ON on purpose (user decided 2026-11-23).
@@ -36,6 +37,6 @@ Last updated 2026-12-04. Project `C:\Claude\Spending Project`, branch `dev`, rem
 - Browser pane launch config `spend` (http://localhost:8765, use `?local=1`). The pane draws slowly: judge animations by their end state. Palette: light bg `#EEF3FC`, card `#FFFFFF`, ink `#14253F`, muted `#6B7A92`, accent `#3B6FF0`; dark bg `#0E1626`, card `#172238`, ink `#EAF0FB`, accent `#5B8BFF`.
 - Pickers: native fields stay in the page and are intercepted (`pk*` block at the end of `app.js`); setting a value fires input and change. In tests, `setField` writes hidden `.vh` fields directly. `FULL=1 npm test` shows full Playwright errors.
 - Shell: the Bash tool's heredocs and `node -e` strip backslashes; write scripts with the Write tool. The project path has spaces.
-- A failed "Publish the app" run with "No artifacts named github-pages" is GitHub's side: `gh run rerun <id>`.
+- Publish workflow is two jobs since 2026-12-04 (the one-job version raced "No artifacts named github-pages"); if a run still fails: `gh run rerun <id>`.
 - Every piece of work ends with a short summary (changed, checked, not checked, user to do). Never commit personal data. Verify by running the app.
 - At every handoff: append to `docs/archive.md`, rewrite this file (see CLAUDE.md "Handoff rules").

@@ -398,7 +398,7 @@ async function local() {
     await total(p, "₪ 28");
     eq(await p.locator("#menu").isHidden(), true, "menu closed");
     await p.locator("#more").click(); eq(await p.locator("#menu").isVisible(), true, "menu open");
-    eq((await p.locator("#menu button").allTextContents()).slice(0, 8).join("|"), "Import|Cards|Recurring|Budget|Trips|Report|Merchants|Backup", "menu order (Account is called Backup in local mode)");
+    eq((await p.locator("#menu button").allTextContents()).slice(0, 9).join("|"), "Import|Recent|Cards|Recurring|Budget|Trips|Report|Merchants|Backup", "menu order (Account is called Backup in local mode)");
     await p.keyboard.press("Escape"); eq(await p.locator("#menu").isHidden(), true, "Escape closes");
     await p.locator("#more").click(); await p.locator("#more").click(); eq(await p.locator("#menu").isHidden(), true, "button closes");
     await p.locator("#more").click(); await p.locator("main h1").click(); eq(await p.locator("#menu").isHidden(), true, "outside click closes");
@@ -837,7 +837,7 @@ async function local() {
     eq(await p.inputValue("#card"), "Card 1111", "main card from the rows");
     await p.click("#go");
     eq(await p.isVisible("#sample"), false, "no sample data once there are purchases");
-    eq(await p.locator("#msg").textContent(), "Added 2 purchases, matched 1 you had already added, on 2 cards (Card 1111, Card 2222).", "import");
+    eq(await p.locator("#msg").textContent(), "Added 2 purchases, 1 maybe match to check, on 2 cards (Card 1111, Card 2222).", "import (the Wallet row named no saved card, so the match is a maybe)");
     const st = await p.evaluate(() => S.tx.map(t => ({ d: t.desc, c: t.card, a: t.amt, fx: t.fx || null, auto: !!t.auto })));
     eq(st.find(t => t.d == "מלון לדוגמה").c, "Card 2222", "row on its own card");
     eq(JSON.stringify(st.find(t => t.d == "מלון לדוגמה").fx), JSON.stringify({ c: "EUR", a: 100, r: 4, m: 1 }), "original currency kept");
@@ -1182,15 +1182,101 @@ async function local() {
     const nid = await p.evaluate(() => { S.sk = "amt"; S.sd = "desc"; showAll = false; render(); addPurchase(); const x = S.tx[S.tx.length - 1]; x.desc = "Typed"; save(); render(); return x.id });
     eq(await p.locator(`[data-tid="${nid}"][data-f="amt"]`).count(), 1, "new row still drawn"); await text(p, "#showmore", "130 not shown");
   });
+  await test("matching typed purchases, maybe matches, the Recent page: merge, split again, delete, undo import", async () => {
+    const p = await open("?local=1");
+    const SEED = () => { const now = Date.now(), M = "Max 5678";
+      S.tx = [
+        { id: "h1", at: now, how: "hand", time: "09:00", date: "2026-11-10", desc: "Aroma coffee", amt: 18, card: M, cat: "Eating out" },
+        { id: "h2", at: now, how: "hand", time: "10:00", date: "2026-11-12", desc: "groceries", amt: 214.5, card: "Visa", cat: "Groceries" },
+        { id: "h3", at: now, how: "hand", time: "08:00", date: "2026-11-14", desc: "coffee", amt: 12, card: M, cat: "Eating out" },
+        { id: "h4", at: now, how: "hand", time: "16:00", date: "2026-11-14", desc: "coffee", amt: 12, card: M, cat: "Eating out" },
+        { id: "h5", at: now, how: "hand", time: "11:00", date: "2026-11-15", desc: "Zara jacket", amt: 300, card: "Visa", cat: "Shopping" },
+        { id: "h6", at: now, how: "hand", time: "12:00", date: "2026-11-16", desc: "market", amt: 50, card: "Cash", cat: "Groceries" },
+        { id: "h7", at: now, how: "hand", time: "13:00", date: "2026-11-11", desc: "payback", amt: 18, inc: 1, card: "", cat: "" },
+        { id: "h8", at: now, how: "hand", time: "14:00", date: "2026-11-01", desc: "far", amt: 77, card: M, cat: "Other" },
+        { id: "l1", at: now - 9e8, date: "2026-11-13", desc: "OLD IMPORT", amt: 40, card: M, cat: "Other" },
+        { id: "l2", at: now - 9e8, time: "12:30", date: "2026-11-17", desc: "lunch", amt: 55, card: M, cat: "Eating out" }];
+      S.imps = []; save(); render() };
+    await p.evaluate(SEED);
+    const ST = "date,description,amount\n2026-11-11,AROMA TLV,18\n2026-11-12,SHUFERSAL DEAL,214.5\n2026-11-14,CAFE CAFE,12\n2026-11-14,CAFE CAFE,12\n2026-11-15,ZARA,300\n2026-11-09,FAR SHOP,77\n2026-11-13,OTHER SHOP,40\n2026-11-17,CAFE X,55\n2026-11-20,NEW PLACE,99";
+    // Same card or a similar name = sure (Aroma, the two coffees one to one, Zara on another card, an old typed lunch); amount and
+    // date only = maybe (groceries on Visa); 8 days apart, a statement row saved before the stamps (no time) and income never match.
+    eq(await paste(p, "Max 5678", ST), "Added 3 purchases, matched 5 you had already added, 1 maybe match to check.", "import");
+    const got = await p.evaluate(() => { const g = id => S.tx.find(t => t.id == id); return {
+      h1: [g("h1").desc, g("h1").date, g("h1").cat, g("h1").note, !!g("h1").was, g("h1").mk || 0].join("|"),
+      h2: [g("h2").desc, g("h2").card, g("h2").note, g("h2").mk, g("h2").was.card, g("h2").was.desc].join("|"),
+      cof: [g("h3").desc, g("h4").desc, g("h3").mk || 0, g("h4").mk || 0].join("|"), h5: [g("h5").desc, g("h5").card, g("h5").mk || 0].join("|"),
+      left: [g("h6").ib || "-", g("h7").desc, g("h7").ib || "-", g("h8").date, g("h8").desc, g("l1").desc, g("l1").ib || "-", g("l2").desc].join("|"), n: S.tx.length } });
+    eq(got.h1, "AROMA TLV|2026-11-11|Eating out|Aroma coffee|true|0", "sure match keeps the category, the old name goes to the note");
+    eq(got.h2, "SHUFERSAL DEAL|Max 5678|groceries|1|Visa|groceries", "maybe match on another card");
+    eq(got.cof, "CAFE CAFE|CAFE CAFE|0|0", "two coffees matched one to one");
+    eq(got.h5, "ZARA|Max 5678|0", "same name on another card is sure");
+    eq(got.left, "-|payback|-|2026-11-01|far|OLD IMPORT|-|CAFE X", "cash, income, 8 days apart and an old statement row left alone; an old typed row matched");
+    eq(got.n, 13, "3 rows added");
+    // Importing the same statement again changes nothing.
+    const mid = await p.evaluate(() => JSON.stringify(S.tx));
+    eq(await paste(p, "Max 5678", ST), "Added 0 purchases, skipped 9 already saved.", "second import");
+    eq(await p.evaluate(() => JSON.stringify(S.tx)), mid, "rows unchanged by the second import");
+    // The Recent page: two import groups, the maybe banner, badges and the skipped list.
+    await p.click("#imprcn");
+    eq(await p.isVisible("#p-rcn"), true, "Recent opens from the import message");
+    eq(await p.locator("#rcnlist .rg").first().locator(".rsum").textContent(), "9 already saved", "latest import: all skipped");
+    eq(await p.locator("#rcnlist .rg").nth(1).locator(".rsum").textContent(), "3 new5 merged1 maybe", "first import's summary");
+    eq(await p.locator(".rban").textContent(), "⚠ 1 maybe match to check ›", "maybe banner");
+    eq(await p.locator("#rcnlist .rg").nth(1).locator(".rr").count(), 9, "first import lists its 9 rows");
+    eq(await p.locator("#rcnlist .rsk .rr").count(), 9, "skipped rows listed");
+    // Maybe matches: confirm (and undo), then split again.
+    await p.click('[data-rseg="mk"]');
+    eq(await p.locator("#rcnlist .rr").count(), 1, "one maybe");
+    eq(/Only the amount and date match\. Was groceries · 12 Nov · Visa · typed by you/.test(await p.locator("#rcnlist .rw").textContent()), true, "what it was");
+    await p.click("[data-rok]");
+    eq(await p.evaluate(() => S.tx.filter(t => t.mk).length), 0, "confirmed");
+    await p.click("#undo");
+    eq(await p.evaluate(() => S.tx.filter(t => t.mk).length), 1, "confirm undone");
+    await p.click('[data-rseg="mk"]');
+    await p.click("[data-run]");
+    eq(await p.evaluate(() => { const h = S.tx.find(t => t.id == "h2"), n = S.tx.find(t => t.desc == "SHUFERSAL DEAL"); return [h.desc, h.card, h.solo, h.ib || "-", n && n.card, n && !!n.ib, S.tx.length].join("|") }), "groceries|Visa|1|-|Max 5678|true|14", "split again: both rows");
+    eq(await paste(p, "Max 5678", ST), "Added 0 purchases, skipped 9 already saved.", "the split row is not matched again");
+    // Manual merge: the statement row keeps its values, the typed one gives its category and name.
+    await p.click('[data-p="rcn"]');
+    const nid = await p.evaluate(() => S.tx.find(t => t.desc == "NEW PLACE").id);
+    await p.click(`[data-rsel="${nid}"]`); await p.click('[data-rsel="h6"]');
+    eq(await p.locator("#rcnsel span").textContent(), "2 selected", "selection bar");
+    await p.click("[data-rmerge]");
+    eq(await p.evaluate(id => { const t = S.tx.find(t => t.id == id); return [t.desc, t.amt, t.card, t.cat, t.note, !!S.tx.find(t => t.id == "h6"), S.tx.length].join("|") }, nid), "NEW PLACE|99|Max 5678|Groceries|market|false|13", "merged by hand");
+    await p.click(`[data-run="${nid}"]`);
+    eq(await p.evaluate(() => [S.tx.find(t => t.id == "h6").desc, S.tx.filter(t => t.desc == "NEW PLACE").length, S.tx.length].join("|")), "market|1|14", "manual merge split again");
+    // Delete ticked rows, then Undo.
+    const fid = await p.evaluate(() => S.tx.find(t => t.desc == "FAR SHOP").id);
+    await p.click(`[data-rsel="${fid}"]`); await p.click("[data-rdels]");
+    eq(await p.evaluate(() => S.tx.some(t => t.desc == "FAR SHOP") + "|" + S.tx.length), "false|13", "deleted");
+    await p.click("#undo");
+    eq(await p.evaluate(() => S.tx.some(t => t.desc == "FAR SHOP")), true, "delete undone");
+    // Undo import puts every merged row back exactly as it was.
+    await p.evaluate(SEED);
+    const before2 = await p.evaluate(() => JSON.stringify(S.tx.slice().sort((a, b) => a.id < b.id ? -1 : 1)));
+    await paste(p, "Max 5678", ST); await p.click("#imprcn");
+    await p.locator("[data-rundo]").first().click();
+    eq(await p.evaluate(() => JSON.stringify(S.tx.slice().sort((a, b) => a.id < b.id ? -1 : 1))), before2, "undo import: rows as before");
+    eq(await p.evaluate(() => S.imps.length), 0, "import gone from Recent");
+    // A typed purchase in euro matches a statement row with the same euro amount; the rate follows the card's charge.
+    eq(await p.evaluate(() => { S.tx = [{ id: "e1", at: Date.now(), how: "hand", time: "20:00", date: "2026-11-18", desc: "drinks", amt: 80, fx: { c: "EUR", a: 20, r: 4 }, card: "Max 5678", cat: "Eating out" }];
+      const r = add([{ date: "2026-11-18", desc: "BAR ROMA", amt: 83.2, fx: { c: "EUR", a: 20 } }], "Max 5678", "ILS", "ix"); const t = S.tx[0];
+      return [r.slice(0, 4).join(), S.tx.length, t.amt, t.fx.a, t.fx.r.toFixed(2)].join("|") }), "0,0,1,0|1|83.2|20|4.16", "euro purchase matched");
+    // Phone rows get their own group.
+    await p.evaluate(() => { inboxAdd([["r1", { amt: "9", desc: "kiosk" }]]); save(); render() });
+    eq(await p.locator("#rcnlist .rgh b").allTextContents().then(x => x.includes("From the phone")), true, "phone group");
+  });
   await test("a phone-added purchase merges with its statement row; phone items are read (amount, date, card, odd input)", async () => {
     const p = await open("?local=1");
     await paste(p, "Max 5678", "date,description,amount\n2026-11-02,Zara,300");
     await p.evaluate(() => { S.tx.push({ id: "pa1", date: ymd(), desc: "lunch with dan", amt: 62, card: "Max 5678", cat: "Other", auto: 1 }); save(); });
     eq(await p.evaluate(() => S.tx.filter(t => t.auto).length), 1, "phone item is marked");
-    // Same amount, the day before, on another card: still the same purchase. A different amount is a new row.
+    // Same amount, the day before, on another card with another name: merged as a maybe. A different amount is a new row.
     const y = await p.evaluate(() => dstr(new Date(Date.now() - 864e5)));
     const msg = await paste(p, "Visa", "date,description,amount\n" + y + ",CAFE NOIR TLV,62\n" + y + ",Kiosk,62.5");
-    eq(/Added 1 purchase, matched 1/.test(msg), true, "import message: " + msg);
+    eq(/Added 1 purchase, 1 maybe match to check/.test(msg), true, "import message: " + msg);
+    eq(await p.evaluate(() => { const t = S.tx.find(t => t.desc == "CAFE NOIR TLV"); return [t.mk, t.was && t.was.desc].join("|") }), "1|lunch with dan", "a maybe, remembering the phone row");
     eq(await p.evaluate(() => { const t = S.tx.find(t => t.desc == "CAFE NOIR TLV"); return [t.card, t.note, t.auto, S.tx.length].join("|") }), "Visa|lunch with dan||3", "merged row");
     eq(/skipped 2 already saved/.test(await paste(p, "Visa", "date,description,amount\n" + y + ",CAFE NOIR TLV,62\n" + y + ",Kiosk,62.5")), true, "second import skips both");
     // An old phone-added row (more than 2 days from the statement's date) is left alone.
