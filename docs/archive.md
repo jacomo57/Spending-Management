@@ -425,3 +425,6 @@ The user confirmed on 2026-11-16 that the live site signs in and saves under the
 - Done: add() also accepts a CLOSE candidate (amount within 2% in the same currency + a shared word, words()), always a maybe, ranked after exact ones; Recent wording and the typed amount in the Was line. #impname saved as S.imps[].name (clean() keeps it), shown in Recent with Rename (prompt). readPics(): several pictures read in turn, overlap kept once; fileShow/fileOpen take a list ("2 pictures", the viewer shows all).
 - Checked: new test (close maybe, no match at 2.5% without a shared word, name saved, cleared, shown, renamed), the screenshot test reads two overlapping pictures (3 rows), full suite; phone screenshots of Import (name box) and Recent (maybe group with the name and the Was amount).
 - Not checked: the user's real booking rows; a real phone with several pictures (time: up to a minute each).
+
+## 2026-12-06 (later): delete a card
+- User: "I can't delete cards". There was no delete at all. Added Delete per card on the Cards page (asks first when the card has purchases, which go with it; bills move to Recurring; trips and default updated; Undo). Checked: new test (empty card, Cancel, delete with purchase, Undo), phone screenshot of the Cards page, full suite. Not checked: a real phone, cloud sync of a delete (it is a normal save).

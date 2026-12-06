@@ -809,7 +809,7 @@ function render(){$("sample").hidden=S.tx.length>0;
   if(MOTION()&&!panel&&!rp&&!PHONE()){el.classList.add("pout");setTimeout(()=>{if(panel!=p){el.hidden=true}el.classList.remove("pout")},200)}else el.hidden=true});workRender();
  document.querySelectorAll("[data-p]").forEach(b=>b.classList.toggle("on",b.dataset.p==panel));
  document.querySelectorAll("[data-h]").forEach(e=>e.hidden=e.dataset.h!=HOW);document.querySelectorAll("[data-how]").forEach(b=>b.classList.toggle("on",b.dataset.how==HOW));
- $("cardrules").innerHTML=CL.map((c,i)=>{const p=pct(c),n=S.tx.filter(t=>t.card==c).length;return `<div class="row"><input dir="auto" data-ci="${i}" data-f="name" value="${esc(c)}" style="width:170px" aria-label="Card name"><select data-ci="${i}" data-f="rule" aria-label="How this card counts">${ruleOpts(p,1)}</select>${[100,50,0].includes(p)?"":`<input data-ci="${i}" data-f="pct" type="number" min="0" max="100" value="${p}" style="width:70px" aria-label="Percent that counts"><span class="sub">%</span>`}<button data-def="${i}" class="${S.defCard==c?"pri":""}" title="Card the phone uses when no other is named" aria-pressed="${S.defCard==c}">${S.defCard==c?"★ Default":"☆ Default"}</button><span class="sub">${n} purchase${n==1?"":"s"}</span></div>`}).join("")||`<span class="msg">No cards yet. Import or add a purchase first.</span>`;
+ $("cardrules").innerHTML=CL.map((c,i)=>{const p=pct(c),n=S.tx.filter(t=>t.card==c).length;return `<div class="row"><input dir="auto" data-ci="${i}" data-f="name" value="${esc(c)}" style="width:170px" aria-label="Card name"><select data-ci="${i}" data-f="rule" aria-label="How this card counts">${ruleOpts(p,1)}</select>${[100,50,0].includes(p)?"":`<input data-ci="${i}" data-f="pct" type="number" min="0" max="100" value="${p}" style="width:70px" aria-label="Percent that counts"><span class="sub">%</span>`}<button data-def="${i}" class="${S.defCard==c?"pri":""}" title="Card the phone uses when no other is named" aria-pressed="${S.defCard==c}">${S.defCard==c?"★ Default":"☆ Default"}</button><span class="sub">${n} purchase${n==1?"":"s"}</span><button class="danger" data-cdel="${i}" aria-label="Delete ${esc(c)}">Delete</button></div>`}).join("")||`<span class="msg">No cards yet. Import or add a purchase first.</span>`;
  $("crdmsg").textContent=crdMsg;
  if(!$("irule").options.length)impRule();
  {const rv=$("rcard").value;$("rcard").innerHTML=copt(rc.includes(rv)?rv:"Recurring")}
@@ -1196,6 +1196,12 @@ document.addEventListener("click",e=>{const t=e.target;
  if(t.dataset&&t.dataset.ic!==undefined){icOpen=icOpen==+t.dataset.ic?null:+t.dataset.ic;render();return}
  if(t.dataset&&t.dataset.pick!==undefined&&icOpen!=null){const c=S.cats[icOpen];if(c){S.icon[c]=t.dataset.pick;save()}icOpen=null;render();return}
 if(t.id=="cadd"){const n=$("cname").value.trim().slice(0,200);if(!n)return $("cname").focus();if(CL.some(c=>sameCard(c,n))){crdMsg="That card already exists.";return render()}S.cards[n]=100;crdMsg="";$("cname").value="";save();render();return}
+ // Delete a card (2026-12-06, user asked): its purchases go with it (asked first when it has any), its bills move to "Recurring"; Undo brings all back.
+ if(t.dataset.cdel!==undefined){const c=CL[+t.dataset.cdel];if(!c)return;const n=S.tx.filter(x=>x.card==c).length;
+  if(n&&!confirm(`“${c}” has ${n} purchase${n==1?"":"s"}. Delete the card and ${n==1?"it":"them"}?`))return;
+  const b=JSON.stringify({tx:S.tx,cards:S.cards,recur:S.recur,trips:S.trips||null,defCard:S.defCard||null});
+  S.tx=S.tx.filter(x=>x.card!=c);delete S.cards[c];S.recur.forEach(r=>{if(r.card==c)r.card=""});(S.trips||[]).forEach(y=>{if(Array.isArray(y.cards))y.cards=y.cards.filter(k=>k!=c)});if(S.defCard==c)delete S.defCard;
+  pushUndo(`Deleted card “${c}”${n?` and ${n} purchase${n==1?"":"s"}`:""}`,()=>{const o=JSON.parse(b);S.tx=o.tx;S.cards=o.cards;S.recur=o.recur;if(o.trips)S.trips=o.trips;if(o.defCard)S.defCard=o.defCard});save();render();return}
  if(t.dataset.def!==undefined){const c=CL[+t.dataset.def];if(c){if(S.defCard==c)delete S.defCard;else S.defCard=c;save();render()}return}
  if(t.dataset.cs){S.catSort=t.dataset.cs;save();render()}
  if(t.id=="catall"){catAll=!catAll;icOpen=null;if(catAll){cmp=false;cat=null}render();return}

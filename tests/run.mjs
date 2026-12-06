@@ -801,6 +801,17 @@ async function local() {
     eq(await p.evaluate(() => parse($("paste").value).map(x => x.amt).join()), "1176.64,31.4,45.1", "three purchases, the shared one once");
     eq(await p.textContent("#fname"), "2 pictures", "file line");
   });
+  await test("a card can be deleted: an empty one at once, one with purchases after asking; Undo brings it back", async () => {
+    const p = await open("?local=1");
+    await p.evaluate(() => { S.tx = [{ id: "a", date: "2026-11-11", desc: "x", amt: 10, card: "Old card", cat: "Other" }, { id: "b", date: "2026-11-11", desc: "y", amt: 5, card: "Keep", cat: "Other" }];
+      S.cards = { "Old card": 100, Keep: 100, Empty: 50 }; S.defCard = "Old card"; S.recur = [{ id: "r1", desc: "gym", amt: 99, day: 1, card: "Old card" }]; save(); panel = "crd"; render() });
+    const names = () => p.evaluate(() => CL.join("|"));
+    await p.click('[aria-label="Delete Empty"]'); eq(await names(), "Keep|Old card", "empty card deleted without asking");
+    p.once("dialog", d => d.dismiss()); await p.click('[aria-label="Delete Old card"]'); eq(await names(), "Keep|Old card", "Cancel keeps it");
+    p.once("dialog", d => d.accept()); await p.click('[aria-label="Delete Old card"]');
+    eq(await p.evaluate(() => [CL.join("|"), S.tx.length, S.recur[0].card, S.defCard || "-"].join(";")), "Keep|Recurring;1;;-", "card, its purchase and default gone, bill moved to Recurring");
+    await p.click("#undo"); eq(await p.evaluate(() => [CL.join("|"), S.tx.length, S.recur[0].card, S.defCard].join(";")), "Keep|Old card;2;Old card;Old card", "Undo");
+  });
   await test("close amounts with a word in common are a maybe match; an import can be named and renamed", async () => {
     const p = await open("?local=1");
     await p.evaluate(() => { const now = Date.now(); S.tx = [
