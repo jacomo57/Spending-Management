@@ -17,6 +17,8 @@ const URL = `http://localhost:${PORT}/`;
 const ONLY = process.env.ONLY || "";
 const XLSX = createRequire(import.meta.url)("xlsx");
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "spend-test-"));
+// The import card is a list of cards with "New card…", which shows the name box.
+const pickCard = async (p, v) => { await p.selectOption("#cardpick", "__new"); await p.fill("#card", v) };
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json", ".webmanifest": "application/manifest+json", ".png": "image/png", ".svg": "image/svg+xml" };
 
 // site.down: the server drops every connection (the site is unreachable). site.over: files served with other content (a "deploy").
@@ -129,7 +131,7 @@ async function delAccount(p) {
 }
 async function paste(p, card, text) {
   if (!(await p.locator("#p-imp").isVisible())) await p.click('[data-p="imp"]');
-  if (card != null) await p.fill("#card", card);
+  if (card != null) await pickCard(p, card);
   await p.fill("#paste", text);
   await p.click("#go");
   return p.locator("#msg").textContent();
@@ -707,9 +709,21 @@ async function local() {
     await p.locator("#p-imp").waitFor(); await p.setInputFiles("#file", f);
     await text(p, "#msg", "Read 3 purchases from the PDF");
     eq(await p.inputValue("#card"), "Card 1234", "card from the last 4 digits");
+    // The file shows as its name and a View file button, not the text read from it; the viewer draws the PDF's pages.
+    eq(await p.locator("#paste").isVisible(), false, "the text read is not shown");
+    eq(await p.textContent("#fname"), "statement.pdf", "file name");
+    await p.click("#fopen");
+    await p.waitForFunction(() => { const c = document.querySelector("#fvpages canvas"); return c && c.width > 300 && c.getContext("2d").getImageData(0, 0, c.width, c.height / 2).data.some((v, i) => i % 4 < 3 && v < 150) }, null, { timeout: 15000 });
+    await p.click("#fvclose"); eq(await p.locator("#fviewer").isVisible(), false, "the viewer closes");
     await p.click("#go");
     eq(await p.evaluate(() => S.tx.map(t => [t.date, t.desc, t.amt, t.fx ? t.fx.c + " " + t.fx.a : ""].join("|")).sort().join("; ")),
       "2026-11-03|מכולת הדוגמה|55.9|; 2026-11-05|TEST CAFE ROMA|48.1|EUR 12; 2026-12-04|חנות ספרים בדיה בע\"מ 2/3|120|", "rows, euro amount, installment");
+    eq(await p.locator("#fview").isVisible(), false, "after import the file line goes"); eq(await p.locator("#paste").isVisible(), true, "and the paste box is back");
+    // The card is picked from the account's cards; "New card…" shows the name box.
+    eq(await p.locator("#card").isVisible(), false, "a known card: no name box");
+    await p.selectOption("#cardpick", "__new"); eq(await p.locator("#card").isVisible(), true, "New card… shows the name box");
+    await p.selectOption("#cardpick", "Card 1234"); eq(await p.inputValue("#card"), "Card 1234", "picked card"); eq(await p.locator("#card").isVisible(), false, "name box hidden again");
+    eq(/Thursday/.test(await p.evaluate(() => dtTxt("2026-11-05"))), true, "dates show the day of the week");
   });
   await test("statement PDFs in other layouts (a Max-style Hebrew table, an English bank statement) are read by the same general reader", async () => {
     // Made-up merchants. Nothing in the reader knows these layouts: only the column names and the page's lines and gaps.
@@ -773,7 +787,7 @@ async function local() {
     await g.setContent(`<html dir="rtl"><body style="font-family:Arial;background:#fff">${box(40, "right:40px", "חיוב ב-02.12.26 סה\"כ: ₪1,208.04", "font-size:30px") + item(160, "1,176.64", "ZEBRA WORKS BERLIN DEU", "30.11.26", "321.00") + item(400, "31.40", "NORD KIOSK BERLIN DEU", "29.11.26", "8.60")}</body></html>`);
     await g.screenshot({ path: f, type: "png" }); await g.close();
     const p = await open("?local=1");
-    await p.locator("#p-imp").waitFor(); await p.fill("#card", "Max 1234"); await p.setInputFiles("#file", f);
+    await p.locator("#p-imp").waitFor(); await pickCard(p, "Max 1234"); await p.setInputFiles("#file", f);
     await p.waitForFunction(() => /^Read \d/.test(document.getElementById("msg").textContent), null, { timeout: 120000 });
     eq(await p.evaluate(() => JSON.stringify(parse($("paste").value).map(x => [x.date, x.amt, x.fx.c, x.fx.a]))), '[["2026-11-30",1176.64,"EUR",321],["2026-11-29",31.4,"EUR",8.6]]', "amounts, dates and euro amounts");
     eq(await p.evaluate(() => parse($("paste").value).map(x => /^(ZEBRA WORKS|NORD KIOSK) BERLIN DEU$/.test(x.desc)).join()), "true,true", "merchant names");
@@ -931,7 +945,7 @@ async function local() {
     eq(await catOf("constructor").inputValue(), "Other", "category before it is learned");
     await catOf("constructor").selectOption("Transport");
     if (!(await p.locator("#p-imp").isVisible())) await p.click('[data-p="imp"]');
-    await p.fill("#card", "__proto__"); await p.selectOption("#irule", "50");
+    await pickCard(p, "__proto__"); await p.selectOption("#irule", "50");
     await p.fill("#paste", "date,description,amount\n2026-11-05,constructor,30\n2026-11-05,Kiosk,20"); await p.click("#go");
     await total(p, "₪ 175");
     eq(await catOf("constructor").first().inputValue(), "Transport", "learned category");
@@ -1024,7 +1038,7 @@ async function local() {
     // a statement in euro: rows are converted at their date
     await p.evaluate(() => { S.tx = []; S.curs = ["ILS", "USD", "EUR"]; save(); render() });
     await p.click("#more"); await p.click('[data-p="imp"]');
-    await p.fill("#card", "Euro card"); await p.selectOption("#icur", "EUR");
+    await pickCard(p, "Euro card"); await p.selectOption("#icur", "EUR");
     await p.fill("#paste", "date,description,amount\n2026-10-01,Cafe Roma,10"); await p.click("#go");
     await p.waitForFunction(() => S.tx[0] && S.tx[0].fx && S.tx[0].amt == 50, null, { timeout: 5000 });
     // importing it again adds nothing
@@ -1136,7 +1150,7 @@ async function local() {
     await total(p, "₪ 170");
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([["תאריך עסקה", "שם בית העסק", "סכום חיוב"], ["02/11/2026", "שופרסל", 120.5], ["03/11/2026", "קפה גן", 30]]), "S");
     const f = path.join(TMP, "old.xls"); XLSX.writeFile(wb, f, { bookType: "biff8" });
-    await p.setInputFiles("#file", f); await text(p, "#msg", "File read"); await p.fill("#card", "Old card"); await p.click("#go"); await text(p, "#msg", "Added 2");
+    await p.setInputFiles("#file", f); await text(p, "#msg", "File read"); await pickCard(p, "Old card"); await p.click("#go"); await text(p, "#msg", "Added 2");
     await total(p, "₪ 321");
     await p.evaluate(() => { S.tx = [{ id: "s1", date: ymd(), desc: "Mixed", amt: 400, card: "My card", cat: "Groceries", split: [{ cat: "Health", amt: 100 }] }]; save(); render() });
     const parts = () => p.evaluate(() => S.tx[0].split[0].cat);

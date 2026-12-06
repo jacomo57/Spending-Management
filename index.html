@@ -21,7 +21,7 @@
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap" rel="stylesheet" crossorigin>
-<link rel="stylesheet" href="style.css?v=1f549720b8">
+<link rel="stylesheet" href="style.css?v=36dfe7942b">
 </head>
 <body>
 <main>
@@ -191,9 +191,10 @@
 <section id="report" hidden></section>
 
 <div class="panel" id="p-imp" hidden><div class="grid">
-  <div class="row"><input id="card" dir="auto" placeholder="Card name, e.g. Visa 1234" list="cardlist"><datalist id="cardlist"></datalist><select id="irule" aria-label="How this card counts"></select><select id="icur" aria-label="Currency of this statement"></select></div>
+  <div class="row"><select id="cardpick" dir="auto" aria-label="Card"></select><input id="card" dir="auto" placeholder="New card name, e.g. Visa 1234" aria-label="New card name" hidden><select id="irule" aria-label="How this card counts"></select><select id="icur" aria-label="Currency of this statement"></select></div>
   <div>Upload a card statement (Excel, CSV or PDF), a screenshot of your card app's charges, or a payslip (PDF or picture), or paste the rows below.</div>
   <div class="row"><button type="button" id="filebtn">Choose a file</button><input type="file" id="file" accept=".csv,.tsv,.txt,.xlsx,.xls,.pdf,image/*" hidden></div>
+  <div class="row" id="fview" hidden><span id="fname" dir="auto"></span><button type="button" id="fopen">View file</button><button type="button" class="lnk" id="fpaste">Paste rows instead</button></div>
   <div class="row" id="slip" hidden><span id="sliptxt"></span><input type="date" id="slipdate" aria-label="Date the money arrived"><button class="pri" id="slipgo">Add as income</button></div>
   <textarea id="paste" placeholder="date,description,amount&#10;2026-11-03,Shufersal Deal,214.50"></textarea>
   <div class="row"><button class="pri" id="go">Import and sort</button><button id="sample">Load sample data</button><span class="msg" id="msg"></span><button class="lnk" id="imprcn" data-p="rcn" hidden>See them in Recent</button></div>
@@ -278,6 +279,7 @@
 </nav>
 </div>
 </main>
+<div id="fviewer" hidden role="dialog" aria-label="The file"><div class="fvbar"><span id="fvname" dir="auto"></span><button type="button" id="fvclose">Close</button></div><div id="fvpages"></div></div>
 <div class="toast" id="toast" hidden role="status"></div>
 <div class="toast top" id="bnote" hidden role="status"></div>
 <div id="addsheet" hidden><div class="shbg" data-shclose></div>
@@ -293,7 +295,7 @@
  </form>
 </div>
 <div class="toast top" id="upd" hidden role="status"><span>Update available</span><button id="updgo">Reload</button></div>
-<script src="app.js?v=1f549720b8"></script>
-<script src="cloud.js?v=1f549720b8"></script>
+<script src="app.js?v=36dfe7942b"></script>
+<script src="cloud.js?v=36dfe7942b"></script>
 </body>
 </html>

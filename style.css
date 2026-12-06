@@ -122,7 +122,7 @@ td.amt .fx input{width:80px}td.amt .fx select{min-width:84px}
 td.ct{grid-column:1/8;grid-row:3}
 td.cd{grid-column:8/13;grid-row:3}
 td.cd input,td.cd select{width:100%!important;min-width:0}
-td.d{grid-column:1/7;grid-row:5}
+td.d{grid-column:1/7;grid-row:5;min-width:0}td.d .dtb{max-width:100%}td.d .dtb b{white-space:normal}
 td.k{grid-row:5;display:flex;align-items:center;min-height:44px;text-align:left}
 td.k:not(.dl){grid-column:7/11;justify-content:flex-end;gap:8px;font-size:14px;color:var(--mute)}
 td.k:not(.dl)::after{content:"Ignore";order:2}
@@ -410,3 +410,9 @@ td.d{position:relative}
 @media (max-width:640px){.rr{grid-template-columns:auto 1fr auto auto;gap:2px 10px}.rr .rd{display:none}.rr .rn{grid-column:2;grid-row:1/3}.rr .rn .rdm{display:inline}.rr .ra{grid-column:3;grid-row:1}.rr .bdg{grid-column:3;grid-row:2;justify-self:end}.rr .x{grid-column:4;grid-row:1/3}.rr input[type=checkbox]{grid-row:1/3}.rw{grid-column:2/-1}.rgh .danger{padding-inline:0}}
 .rdm{display:none}
 #rcnseg{grid-template-columns:repeat(3,1fr)}#rcnseg button{padding:7px 4px;white-space:nowrap}
+#fview span{overflow-wrap:anywhere}
+#fviewer{position:fixed;inset:0;z-index:40;background:var(--bg);overflow-y:auto;overscroll-behavior:contain}
+.fvbar{position:sticky;top:0;display:flex;gap:8px;align-items:center;justify-content:space-between;padding:10px 12px;padding-top:calc(10px + env(safe-area-inset-top,0px));background:var(--bg);border-bottom:1px solid var(--line,#ddd)}
+.fvbar span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#fvpages{max-width:900px;margin:0 auto;padding:8px 8px calc(24px + env(safe-area-inset-bottom,0px))}
+#fvpages canvas,#fvpages img{display:block;width:100%;height:auto;margin:0 0 8px;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.2)}

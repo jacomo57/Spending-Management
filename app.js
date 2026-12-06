@@ -523,15 +523,31 @@ let slipP=null;
 function slipShow(s){slipP=s;$("slip").hidden=!s;if(!s)return;
  $("sliptxt").innerHTML="Payslip"+(s.month?" "+esc(s.month):"")+" · net pay <b>"+fmt(s.net)+"</b> · arrived on";$("slipdate").value=s.date||ymd()}
 function slipAdd(){const s=slipP,d=$("slipdate").value;if(!s)return;if(!d){$("msg").textContent="Pick the date the money arrived.";return}const desc="Salary"+(s.month?" "+s.month:"");
- slipShow(null);$("paste").value="";
+ slipShow(null);$("paste").value="";fileShow(null);
  if(S.tx.some(t=>t.inc&&t.desc==desc&&t.amt==s.net&&(s.month||t.date==d))){$("msg").textContent="That payslip is already added.";return}
  S.tx.push({id:uid(),at:Date.now(),date:d,desc,amt:s.net,inc:1,card:"",cat:""});save();
  $("msg").textContent="Added "+desc+" as income.";render()}
 // readN: when another file is picked while one is still being read, only the newest one's result is shown.
 let readN=0;
 // The card from the file's last 4 digits, unless the user typed another one.
-function cardFrom(d4){const c=$("card");if(d4&&(!c.value.trim()||c.value==autoCard)){c.value=autoCard=byDigits(CL,d4)||"Card "+d4;impRule()}}
-function readFile(f){const m=$("msg"),r=new FileReader(),my=++readN;slipShow(null);
+function cardFrom(d4){const c=$("card");if(d4&&(!c.value.trim()||c.value==autoCard)){c.value=autoCard=byDigits(CL,d4)||"Card "+d4;impRule();syncCard()}}
+// The import's card is picked from the account's cards; "New card…" shows the name box. #card holds the name either way.
+let newCard=false;
+function syncCard(){const c=$("card"),v=c.value.trim(),cl=CL.filter(x=>x!="Recurring"),p=$("cardpick");if(cl.includes(v))newCard=false;else if(v)newCard=true;const nw=newCard||!cl.length;
+ p.innerHTML=(nw||v?"":'<option value="" disabled selected>Pick a card</option>')+cl.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join("")+'<option value="__new">New card…</option>';
+ p.value=nw?"__new":v;c.hidden=!nw}
+// The file being imported shows as its name and a View file button (PDFs and pictures); the text read from it stays in the hidden paste box.
+let impFile=null,fvN=0;
+function fileShow(f){impFile=f;$("fview").hidden=!f;$("paste").hidden=!!f;if(!f)return;$("fname").textContent=f.name;$("fopen").hidden=!/\.(pdf|jpe?g|png|webp|bmp)$/i.test(f.name)&&!/^image\//.test(f.type)}
+async function fileOpen(){const f=impFile,box=$("fvpages"),my=++fvN;if(!f)return;box.innerHTML="";$("fvname").textContent=f.name;$("fviewer").hidden=false;
+ if(!/\.pdf$/i.test(f.name)){const i=new Image();i.alt=f.name;i.src=URL.createObjectURL(f);i.onload=i.onerror=()=>URL.revokeObjectURL(i.src);return box.append(i)}
+ let task=null;
+ try{const L=await loadPdf();task=L.getDocument({data:await f.arrayBuffer()});const doc=await task.promise;
+  for(let n=1;n<=doc.numPages&&my==fvN;n++){const pg=await doc.getPage(n),v0=pg.getViewport({scale:1}),v=pg.getViewport({scale:(box.clientWidth||360)/v0.width*Math.min(2,devicePixelRatio||1)}),c=document.createElement("canvas");
+   c.width=v.width;c.height=v.height;if(my!=fvN)break;box.append(c);await pg.render({canvasContext:c.getContext("2d"),viewport:v}).promise}}
+ catch(e){if(my==fvN)box.textContent="Couldn’t show that file."}finally{if(task)task.destroy().catch(()=>{})}}
+function fileClose(){fvN++;$("fviewer").hidden=true;$("fvpages").innerHTML=""}
+function readFile(f){const m=$("msg"),r=new FileReader(),my=++readN;slipShow(null);fileShow(f);
  if(/^image\//.test(f.type)||/\.(jpe?g|png|webp|bmp)$/i.test(f.name)){m.textContent="Reading the picture… this can take up to a minute.";
   return readPicture(f).then(async P=>{try{const sh=await shotRows(P).catch(()=>({n:0}));if(my!=readN)return;if(sh.n){$("file").value="";$("paste").value=sh.text;cardFrom(sh.d4);
     m.textContent="Read "+sh.n+" purchase"+(sh.n==1?"":"s")+" from the picture"+(sh.skip?" ("+sh.skip+" skipped: date, amount or name unclear)":"")+(sh.est?". "+sh.est+" done abroad: set to "+sh.trip.cur+" from the trip "+sh.trip.name+", the foreign amount is worked out at that day's rate":"")+(sh.kept?". "+sh.kept+" done abroad stay in "+homeC()+" (no trip with a currency covers the date, or no exchange rate)":"")+". Check the card and the rows against the screenshot, then press Import and sort.";return}
@@ -551,7 +567,7 @@ function readFile(f){const m=$("msg"),r=new FileReader(),my=++readN;slipShow(nul
  m.textContent="Reading the file…";
  r.onload=()=>loadXlsx().then(()=>{const w=XLSX.read(r.result,{type:"array",cellNF:true}),text=w.SheetNames.map(n=>sheetText(w.Sheets[n])).filter(Boolean).join("\n");
    $("paste").value=text;const ds=fileCards(parse(text)||[]),d4=cardDigits(text,f.name)||ds[0],c=$("card");
-   if(d4&&(!c.value.trim()||c.value==autoCard)){c.value=autoCard=byDigits(CL,d4)||"Card "+d4;impRule()}
+   cardFrom(d4);
    m.textContent=ds.length>1?`File read: it has ${ds.length} cards (${ds.join(", ")}). Each row goes to its own card; the name below is for ${d4}. Press Import and sort.`:"File read. Check the card name, then press Import and sort."})
   .catch(()=>{m.textContent="Couldn’t read that Excel file. Export it as CSV instead, or paste the rows."});
  r.readAsArrayBuffer(f)}
@@ -777,7 +793,7 @@ function render(){$("sample").hidden=S.tx.length>0;
  if(!$("irule").options.length)impRule();
  {const rv=$("rcard").value;$("rcard").innerHTML=copt(rc.includes(rv)?rv:"Recurring")}
  $("reclist").innerHTML=S.recur.map(r=>`<div class="row"><input dir="auto" data-rid="${r.id}" data-f="desc" value="${esc(r.desc)}" style="width:150px" aria-label="Description"><input data-rid="${r.id}" data-f="amt" type="number" step="0.01" value="${r.amt}" style="width:90px" aria-label="Amount"><input data-rid="${r.id}" data-f="day" type="number" min="1" max="28" value="${r.day}" style="width:60px" aria-label="Day of month">${r.inc?`<span class="sub">income</span>`:`<select data-rid="${r.id}" data-f="card" aria-label="Card">${copt(r.card||"Recurring")}</select>`}<button class="x" data-delrec="${r.id}" aria-label="Delete">✕</button></div>`).join("")||`<span class="msg">None yet.</span>`;
- $("cardlist").innerHTML=CL.map(c=>`<option value="${esc(c)}">`).join("");
+ syncCard();
  const months=[...new Set((tagV?tagRows(tagV):S.tx).map(t=>pk(t.date)))].sort().reverse();
  // "All time" shown only because there was no data (a first import, the sample, after Delete all data) is not a choice:
  // use the last month picked while there was data (lastM), else this month.
@@ -1053,7 +1069,7 @@ $("go").onclick=()=>{const m=$("msg"),sl=/נטו|וטנ/.test($("paste").value)&
  // Standing orders ("הוראת קבע") not yet in Recurring are offered as recurring bills, one button each (latest row of each).
  const so=new Map();g.forEach((l,c)=>l.filter(x=>x.so&&!x.inc&&x.amt>0).forEach(x=>{const k=c+"|"+x.desc,o=so.get(k);if(!o||o.date<x.date)so.set(k,{desc:x.desc,amt:x.amt,date:x.date,card:c})}));
  recOffer=[...so.values()].filter(o=>!S.recur.some(r=>!r.inc&&(r.card||"Recurring")==o.card&&(r.desc==o.desc||Math.abs(r.amt-o.amt)<.005)));
- $("paste").value="";$("file").value="";$("icur").dataset.k="";render();recShow()};
+ $("paste").value="";$("file").value="";fileShow(null);$("icur").dataset.k="";render();recShow()};
 // A card's last 4 digits are the 4 digits its name ends with ("Max 5315"), else 4 digits standing alone ("Max 5315 joint"); "Visa 11112" is not card 1112.
 const lastFour=c=>(String(c).match(/(?:^|\D)(\d{4})\s*$/)||[])[1],byDigits=(list,d)=>list.find(c=>lastFour(c)==d)||list.find(c=>new RegExp("(^|\\D)"+d+"(\\D|$)").test(c));
 // The last 4 digits found on the rows of a file, the most used first.
@@ -1072,6 +1088,9 @@ $("sample").onclick=()=>{const a=[["2026-11-02","Shufersal Deal Ramat Gan",312.4
  if(S.cards["Joint card"]==null)S.cards["Joint card"]=50;
  add(a.map(x=>({date:x[0],desc:x[1],amt:x[2]})),"My Visa");add(b.map(x=>({date:x[0],desc:x[1],amt:x[2]})),"Joint card");render()};
 $("card").oninput=impRule;
+$("cardpick").onchange=e=>{const v=e.target.value,c=$("card");newCard=v=="__new";c.value=newCard?"":v;c.hidden=!newCard;impRule();if(newCard)c.focus()};
+$("fopen").onclick=fileOpen;$("fvclose").onclick=fileClose;$("fpaste").onclick=()=>{fileShow(null);$("paste").value="";$("paste").focus()};
+document.addEventListener("keydown",e=>{if(e.key=="Escape"&&!$("fviewer").hidden)fileClose()});
 function recGen(){
  if(!Array.isArray(S.recur))S.recur=[];if(!S.recDone)S.recDone=bare();
  const today=ymd(),nowM=today.slice(0,7);
@@ -1472,7 +1491,7 @@ function pkCal(src,tsrc){const ok=v=>/^\d{4}-\d{2}-\d{2}$/.test(v),v=ok(src.valu
    draw();PKo.place();const k=el.querySelector(b.dataset.m?"[data-m='"+b.dataset.m+"']":b.dataset.y?"[data-y='"+b.dataset.y+"']":".pkmt");if(k)k.focus({preventScroll:true})});
   draw()},!!tsrc)}
 // One button for an expense's date and time (.dtb, the time under the date); the real date and time fields sit hidden next to it.
-const dtTxt=(d,tm)=>`<b>${esc(/^\d{4}-\d{2}-\d{2}$/.test(d)?new Date(d+"T12:00").toLocaleDateString(undefined,{day:"numeric",month:"short",year:"numeric"}):"Pick a date")}</b><small>${esc(tm||"No time")}</small>`;
+const dtTxt=(d,tm)=>`<b>${esc(/^\d{4}-\d{2}-\d{2}$/.test(d)?new Date(d+"T12:00").toLocaleDateString(undefined,{weekday:"long",day:"numeric",month:"long",year:d.slice(0,4)==ymd().slice(0,4)?undefined:"numeric"}):"Pick a date")}</b><small>${esc(tm||"No time")}</small>`;
 const pkDTin=b=>({btn:b,d:b.parentElement.querySelector("input[type=date]"),t:b.parentElement.querySelector("input[type=time]")});
 function pkDT(b){const f=pkDTin(b);pkCal(f.d,{btn:b,value:f.t.value})}
 // Done: the date first, then the time only when the wheels were moved or Clear was pressed (a row without a time stays without one).
