@@ -434,3 +434,6 @@ The user confirmed on 2026-11-16 that the live site signs in and saves under the
 - Done: firestore.rules files/ (owner, create/delete only, shape and size), rules-test.ps1 +12 checks; cloud.js cloudFilePut/Get/Del (base64 pieces, read on demand, deleted with the account); app.js fileSave/fileLoad/fileDrop, S.imps[].files, View file in Recent, Excel/CSV offered as a download; rcnShut arrows; rcnCands() + "Find its statement row" with Merge buttons (uses rcnMerge).
 - Checked: rules-test failures 0; npm test (local test for arrows, View file, find and merge, Undo; cloud test: piece on the server, opened on the second device, removed by Undo import); phone screenshots of Recent (open, closed, find list, viewer).
 - Not checked: a real phone; a big picture set (many pieces) on a slow line; the real project until the rules are published (done in this release with npm run deploy:rules).
+
+## 2026-12-06 (later): No statement lists every unmatched purchase
+- User: November typed purchases did not appear to merge, only recent ones. Cause: the No statement view (and its count) only took rows ADDED in the last 60 days (t.at), and rows saved before t.at existed have none. Now it lists every unmatched typed or phone purchase. Checked: test with a row without t.at and one added 100 days ago (fails before the fix), full suite. Not checked: the user's real rows.

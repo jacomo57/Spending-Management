@@ -847,6 +847,10 @@ async function local() {
     await p.click('[data-rfind="h1"]'); await p.click(`[data-rmw="h1 ${sid}"]`);
     eq(await p.evaluate(() => S.tx.map(t => [t.desc, t.cat, t.note || ""].join("|")).join(";")), "Different Name Ltd|Eating out|dinner with Dana", "merged: statement name, your category and name in the note");
     await p.click("#undo"); eq(await p.evaluate(() => S.tx.length), 2, "Undo splits them again");
+    // No statement lists every unmatched purchase, also one typed long ago (no "added" time, or older than 60 days).
+    await p.evaluate(() => { S.tx.push({ id: "old1", how: "hand", time: "10:00", date: "2026-09-03", desc: "old typed one", amt: 40, card: "Cash", cat: "Other" }, { id: "old2", at: Date.now() - 100 * 864e5, how: "hand", time: "11:00", date: "2026-08-20", desc: "older typed one", amt: 41, card: "Cash", cat: "Other" }); save(); render() });
+    await p.click('[data-rseg="open"]');
+    eq(await p.locator('[data-rfind="old1"]').count() + await p.locator('[data-rfind="old2"]').count(), 2, "old unmatched purchases listed with Find");
   });
   await test("close amounts with a word in common are a maybe match; an import can be named and renamed", async () => {
     const p = await open("?local=1");
