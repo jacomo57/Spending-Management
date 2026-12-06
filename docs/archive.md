@@ -428,3 +428,9 @@ The user confirmed on 2026-11-16 that the live site signs in and saves under the
 
 ## 2026-12-06 (later): delete a card
 - User: "I can't delete cards". There was no delete at all. Added Delete per card on the Cards page (asks first when the card has purchases, which go with it; bills move to Recurring; trips and default updated; Undo). Checked: new test (empty card, Cancel, delete with purchase, Undo), phone screenshot of the Cards page, full suite. Not checked: a real phone, cloud sync of a delete (it is a normal save).
+
+## 2026-12-06 (later): saved statement files, Recent arrows, find-and-merge
+- User asked: save uploaded statements in the account (chosen over this device only); a way to merge a typed purchase with a statement row that shares only the amount; an arrow to close and open each import in Recent.
+- Done: firestore.rules files/ (owner, create/delete only, shape and size), rules-test.ps1 +12 checks; cloud.js cloudFilePut/Get/Del (base64 pieces, read on demand, deleted with the account); app.js fileSave/fileLoad/fileDrop, S.imps[].files, View file in Recent, Excel/CSV offered as a download; rcnShut arrows; rcnCands() + "Find its statement row" with Merge buttons (uses rcnMerge).
+- Checked: rules-test failures 0; npm test (local test for arrows, View file, find and merge, Undo; cloud test: piece on the server, opened on the second device, removed by Undo import); phone screenshots of Recent (open, closed, find list, viewer).
+- Not checked: a real phone; a big picture set (many pieces) on a slow line; the real project until the rules are published (done in this release with npm run deploy:rules).

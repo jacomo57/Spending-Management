@@ -548,13 +548,24 @@ let impFile=null,fvN=0;
 // impFile: the list of files (several only for pictures).
 const isPic=f=>/^image\//.test(f.type)||/\.(jpe?g|png|webp|bmp)$/i.test(f.name);
 function fileShow(f){impFile=f&&[].concat(f);$("fview").hidden=!f;$("paste").hidden=!!f;if(!f)return;const l=impFile;$("fname").textContent=l.length>1?l.length+" pictures":l[0].name;$("fopen").hidden=!l.every(x=>isPic(x)||/\.pdf$/i.test(x.name))}
-async function fileOpen(){const l=impFile,box=$("fvpages"),my=++fvN;if(!l)return;const f=l[0];box.innerHTML="";$("fvname").textContent=l.length>1?l.length+" pictures":f.name;$("fviewer").hidden=false;
+// fileOpen(list): the viewer for the chosen files, or (Recent, an import's saved files) a promise of them.
+async function fileOpen(l){l=l||impFile;const box=$("fvpages"),my=++fvN;if(!l)return;box.innerHTML="";$("fviewer").hidden=false;$("fvname").textContent="";
+ if(l.then){box.textContent="Loading the file…";try{l=await l}catch(e){l=[]}if(my!=fvN)return;if(!l.length){box.textContent="Couldn’t load that file. Check your connection and try again.";return}}const f=l[0];box.innerHTML="";$("fvname").textContent=l.length>1?l.length+" pictures":f.name;$("fviewer").hidden=false;
+ // An Excel or CSV file can't be shown here: it is offered to save and open in the phone's or computer's own app.
+ if(!/\.pdf$/i.test(f.name)&&!isPic(f)){const a=document.createElement("a");a.href=URL.createObjectURL(f);a.download=f.name;a.className="lnk";a.textContent="Save "+f.name+" to open it";box.append(a);return}
  if(!/\.pdf$/i.test(f.name))return l.forEach(f=>{const i=new Image();i.alt=f.name;i.src=URL.createObjectURL(f);i.onload=i.onerror=()=>URL.revokeObjectURL(i.src);box.append(i)});
  let task=null;
  try{const L=await loadPdf();task=L.getDocument({data:await f.arrayBuffer()});const doc=await task.promise;
   for(let n=1;n<=doc.numPages&&my==fvN;n++){const pg=await doc.getPage(n),v0=pg.getViewport({scale:1}),v=pg.getViewport({scale:(box.clientWidth||360)/v0.width*Math.min(2,devicePixelRatio||1)}),c=document.createElement("canvas");
    c.width=v.width;c.height=v.height;if(my!=fvN)break;box.append(c);await pg.render({canvasContext:c.getContext("2d"),viewport:v}).promise}}
  catch(e){if(my==fvN)box.textContent="Couldn’t show that file."}finally{if(task)task.destroy().catch(()=>{})}}
+// Statement files kept with their import (2026-12-06, user asked): in the account (cloud.js, users/{uid}/files) or, in local mode,
+// only until the page is reloaded. S.imps[].files = how many files the import has. Files over 10 MB are not kept.
+const FILES=new Map();
+function fileSave(ib,l){const x=(S.imps||[]).find(y=>y.id==ib),ok=l.filter(f=>f.size<=10e6);if(!x||!ok.length)return;x.files=ok.length;
+ if(C.on){if(C.ready)cloudFilePut(ib,ok).catch(()=>{})}else FILES.set(ib,ok)}
+const fileLoad=ib=>C.on?cloudFileGet(ib):Promise.resolve(FILES.get(ib)||[]);
+function fileDrop(ib){if(C.on){if(C.ready)cloudFileDel(ib).catch(()=>{})}else FILES.delete(ib)}
 function fileClose(){fvN++;$("fviewer").hidden=true;$("fvpages").innerHTML=""}
 // Several screenshots of one card at once (2026-12-06, user asked): read one after another. Screenshots of a scrolled list overlap, so a
 // row read in two pictures is kept as many times as the one picture that has it most (two equal purchases in one picture stay two).
@@ -622,7 +633,7 @@ function clean(o){const id=x=>String(x||"").replace(/[^\w:.-]/g,"")||uid();
    return y}).filter(y=>y.tag&&!seen.has(y.tag)&&seen.add(y.tag));if(!o.trips.length)delete o.trips}else delete o.trips;
  if(!(o.trips||[]).some(x=>x.tag==o.trip))delete o.trip;
  // Imports (Recent page): when, which cards, and the rows skipped as already saved.
- if(Array.isArray(o.imps)){o.imps=o.imps.filter(x=>x&&typeof x=="object").slice(-20).map(x=>({...(x.name?{name:String(x.name).slice(0,80)}:{}),id:String(x.id||"").replace(/[^\w:.-]/g,""),at:+x.at||0,cards:(Array.isArray(x.cards)?x.cards:[]).slice(0,20).map(c=>String(c).slice(0,200)),
+ if(Array.isArray(o.imps)){o.imps=o.imps.filter(x=>x&&typeof x=="object").slice(-20).map(x=>({...(x.name?{name:String(x.name).slice(0,80)}:{}),...(x.files>0?{files:Math.min(30,x.files|0)}:{}),id:String(x.id||"").replace(/[^\w:.-]/g,""),at:+x.at||0,cards:(Array.isArray(x.cards)?x.cards:[]).slice(0,20).map(c=>String(c).slice(0,200)),
   sk:(Array.isArray(x.sk)?x.sk:[]).slice(0,200).filter(s=>s&&typeof s=="object").map(s=>({date:String(s.date||"").slice(0,10),desc:String(s.desc||"").slice(0,200),amt:+s.amt||0,card:String(s.card||"").slice(0,200)}))})).filter(x=>x.id);if(!o.imps.length)delete o.imps}else delete o.imps;
  if(o.hide&&typeof o.hide=="object"){const h=bare();for(const k in o.hide){const x=o.hide[k];if(x===1)h[k]=1;else if(Array.isArray(x)){const a=x.filter(c=>typeof c=="string");if(a.length)h[k]=a}}o.hide=h}else delete o.hide;
  for(const k of["rules","alias","icon"])if(o[k]&&typeof o[k]=="object")for(const c in o[k])o[k][c]=String(o[k][c]).slice(0,k=="icon"?8:1e4);else delete o[k];
@@ -925,7 +936,14 @@ function render(){$("sample").hidden=S.tx.length>0;
 // Recent page (2026-12-06, More → Recent): what came in lately, newest first, grouped by how it came (each import; the phone and typed
 // rows per day), with what happened to every row: new from a statement, merged with one you had added (sure or maybe), or not on a
 // statement yet. Tick rows to merge two or delete; a merged row can be split again ("Not the same"); an import can be undone.
-let rcnSeg="all";const rcnPick=new Set();
+let rcnSeg="all",rcnFind=null;const rcnPick=new Set();
+// Groups closed with their arrow (2026-12-06, user asked), remembered on this device.
+const rcnShut=new Set((()=>{try{return JSON.parse(localStorage.getItem("rcnShut")||"[]")}catch(e){return[]}})());
+function rcnTog(k){rcnShut.has(k)?rcnShut.delete(k):rcnShut.add(k);try{localStorage.setItem("rcnShut",JSON.stringify([...rcnShut].slice(-100)))}catch(e){}render()}
+// Statement rows a typed purchase could be (manual merge, 2026-12-06, user asked): about the same amount (2%, or the same foreign
+// amount) within 31 days, not merged already, nearest date first.
+function rcnCands(t){const r2=(a,b)=>!!a&&Math.abs(a-b)<=.02*Math.max(Math.abs(a),Math.abs(b)),dd=x=>Math.abs(new Date(x.date)-new Date(t.date))/864e5;
+ return S.tx.filter(x=>x!==t&&isStmt(x)&&!x.was&&!x.inc&&dd(x)<=31&&(r2(x.amt,t.amt)||!!(x.fx&&t.fx&&x.fx.c==t.fx.c&&r2(x.fx.a,t.fx.a)))).sort((a,b)=>dd(a)-dd(b)).slice(0,6)}
 const HOWN={hand:"typed by you",phone:"from the phone",imp:"from a statement",rec:"recurring"},
  BADGE={new:"New",mg:"Merged",mk:"Maybe",open:"Not on a statement yet",inc:"Income",rec:"Bill",ok:"On a statement"},
  rst=t=>t.mk?"mk":t.was?"mg":t.inc?"inc":t.ib?"new":unmatched(t)?"open":howOf(t)=="rec"?"rec":"ok",
@@ -942,6 +960,7 @@ function rcnDraw(){const since=Date.now()-60*864e5,imps=Array.isArray(S.imps)?S.
  $("rcnseg").innerHTML=[["all","All"],["mk","Maybe",nMk],["open","No statement",nOpen]].map(([k,l,c])=>`<button data-rseg="${k}" class="${rcnSeg==k?"on":""}" aria-pressed="${rcnSeg==k}">${l}${c!=null?` <span class="cnt">${c}</span>`:""}</button>`).join("");
  const row=t=>{const s=rst(t),w=t.was,on=rcnPick.has(t.id);return `<div class="rr${on?" on":""} r-${s}"><input type="checkbox" data-rsel="${t.id}"${on?" checked":""} aria-label="Select ${esc(t.desc||"row")}">
   <span class="rd">${rDate(t.date)}</span><span class="rn"><span dir="auto">${esc(t.desc||"(no description)")}</span><small dir="auto"><span class="rdm">${rDate(t.date)} · </span>${esc(t.card||"")}${t.cat&&!t.inc?" · "+ic(t.cat)+esc(t.cat):""}</small></span><span class="ra">${fmt(t.amt,2)}${fxLine(t)}</span><span class="bdg b-${s}">${BADGE[s]}</span><button class="x" data-rdel="${t.id}" aria-label="Delete ${esc(t.desc||"row")}">✕</button>
+  ${s=="open"?`<div class="rw"><button class="lnk" data-rfind="${t.id}" aria-expanded="${rcnFind==t.id}">${rcnFind==t.id?"Hide":"Find its statement row"}</button>${rcnFind==t.id?(c=>c.length?`<span class="sub">About the same amount, within a month:</span>`+c.map(x=>`<span class="row"><span dir="auto">${esc(x.desc)}</span><span class="sub">${rDate(x.date)} · ${esc(x.card)} · ${fmt(x.amt,2)}</span><button class="pri" data-rmw="${t.id} ${x.id}">Merge</button></span>`).join(""):`<span class="sub">No statement row with about the same amount within a month. Tick any two rows and press Merge instead.</span>`)(rcnCands(t)):""}</div>`:""}
   ${w?`<div class="rw"><span>${s=="mk"?(words(w.desc,t.desc)?"The names share a word and the amount is close. ":"Only the amount and date match. "):""}Was <b dir="auto">${esc(w.desc||"(no description)")}</b> · ${rDate(w.date)}${Math.abs((w.amt||0)-(t.amt||0))>.005&&w.amt?" · "+fmt(w.amt):""} · <span dir="auto">${esc(w.card||"")}</span> · ${HOWN[howOf(w)]}</span><span class="row">${s=="mk"?`<button class="pri" data-rok="${t.id}">Same purchase</button>`:""}<button data-run="${t.id}">Not the same</button></span></div>`:""}</div>`};
  const byD=(a,b)=>b.date.localeCompare(a.date)||(b.at||0)-(a.at||0);let h="";
  if(rcnSeg!="all"){const l=S.tx.filter(t=>rcnSeg=="mk"?t.mk:unmatched(t)&&t.at>since).sort(byD);
@@ -949,11 +968,13 @@ function rcnDraw(){const since=Date.now()-60*864e5,imps=Array.isArray(S.imps)?S.
  else{if(nMk)h+=`<button class="rban" data-rseg="mk">⚠ ${nMk} maybe match${nMk==1?"":"es"} to check ›</button>`;
   h+=[...G.values()].filter(g=>g.rows.length||g.imp&&g.imp.sk.length).sort((a,b)=>b.at-a.at).slice(0,30).map(g=>{let hd;
    if(g.kind=="imp"&&g.k.startsWith("i:")){const ib=g.k.slice(2),x=g.imp,cs=x?x.cards:[...new Set(g.rows.map(t=>t.card))],c=k=>g.rows.filter(t=>rst(t)==k).length,sk=x?x.sk:[];
-    hd=`<div class="rgh"><span><b dir="auto">${esc(x&&x.name||"Statement import")}</b>${x?` <button class="lnk" data-rname="${ib}">Rename</button>`:""} <span class="sub" dir="auto">${esc(cs.join(", "))}${g.at?" · "+esc(rWhen(g.at)):""}</span></span>${g.rows.length?`<button class="danger" data-rundo="${ib}">Undo import</button>`:""}</div>
+    hd=`<div class="rgh"><span><b dir="auto">${esc(x&&x.name||"Statement import")}</b>${x?` <button class="lnk" data-rname="${ib}">Rename</button>`:""}${x&&x.files?` <button class="lnk" data-rfile="${ib}">View file</button>`:""} <span class="sub" dir="auto">${esc(cs.join(", "))}${g.at?" · "+esc(rWhen(g.at)):""}</span></span>${g.rows.length?`<button class="danger" data-rundo="${ib}">Undo import</button>`:""}</div>
      <div class="rsum">${[["new","new"],["mg","merged"],["mk","maybe"],["inc","income"]].map(([k,l])=>c(k)?`<span class="bdg b-${k}">${c(k)} ${l}</span>`:"").join("")}${sk.length?`<span class="bdg b-ok">${sk.length} already saved</span>`:""}</div>`+
      (sk.length?`<details class="rsk"><summary>${sk.length} skipped: already saved</summary>${sk.map(s=>`<div class="rr sk"><span></span><span class="rd">${rDate(s.date)}</span><span class="rn"><span dir="auto">${esc(s.desc)}</span><small dir="auto">${esc(s.card)}</small></span><span class="ra">${fmt(s.amt,2)}</span></div>`).join("")}</details>`:"")}
    else hd=`<div class="rgh"><span><b>${{hand:"Typed by you",phone:"From the phone",rec:"Recurring bills",imp:"From a statement"}[g.kind]}</b> <span class="sub">${esc(rWhen(g.at).replace(/ \d\d:\d\d$/,""))} · ${g.rows.length}</span></span></div>`;
-   return `<div class="rg">${hd}${g.rows.sort(byD).map(row).join("")}</div>`}).join("")||`<div class="sub">Nothing added in the last 60 days.</div>`}
+   const shut=rcnShut.has(g.k),tg=`<button class="rtog" data-rtog="${esc(g.k)}" aria-expanded="${!shut}" aria-label="${shut?"Show":"Hide"} these rows">${shut?"▸":"▾"}</button>`;
+   if(shut)hd=hd.replace(/<details class="rsk">[\s\S]*<\/details>$/,"");
+   return `<div class="rg${shut?" shut":""}">${hd.replace('<div class="rgh"><span>','<div class="rgh"><span>'+tg)}${shut?"":g.rows.sort(byD).map(row).join("")}</div>`}).join("")||`<div class="sub">Nothing added in the last 60 days.</div>`}
  $("rcnlist").innerHTML=h;
  const n=rcnPick.size,el=$("rcnsel");el.hidden=!n;if(n)el.innerHTML=`<span>${n} selected</span><button class="pri" data-rmerge${n==2?"":" disabled"} title="Pick exactly two">Merge${n==2?"":" (pick 2)"}</button><button class="danger" data-rdels>Delete</button><button data-rclr>Clear</button>`}
 function rcnUnmerge(id){const i=S.tx.findIndex(x=>x.id==id),t=S.tx[i];if(!t||!t.was)return;const before=JSON.stringify(t);
@@ -964,6 +985,7 @@ function rcnUnmerge(id){const i=S.tx.findIndex(x=>x.id==id),t=S.tx[i];if(!t||!t.
 // Undo an import: its new rows go, the rows it merged into are put back as they were (and can be matched again).
 function rcnUndoImp(ib){const gone=S.tx.filter(t=>t.ib==ib),ids=new Set(gone.map(t=>t.id)),imps=(S.imps||[]).slice(),b=gone.filter(t=>t.was).length;
  S.tx=S.tx.filter(t=>t.ib!=ib).concat(gone.filter(t=>t.was).map(t=>t.was));S.imps=imps.filter(x=>x.id!=ib);
+ if(imps.some(x=>x.id==ib&&x.files)){fileDrop(ib);imps.forEach((x,i)=>{if(x.id==ib){imps[i]=Object.assign({},x);delete imps[i].files}})}
  pushUndo(`Import undone: ${gone.length-b} removed${b?`, ${b} put back as before`:""}`,()=>{S.tx=S.tx.filter(t=>!ids.has(t.id)).concat(gone);S.imps=imps});save();render()}
 // Merge two picked rows into one: the statement's row (else the one added first) keeps its date, description, amount and card; your
 // category, split and note come from the other one. It remembers the other row, so "Not the same" splits them again.
@@ -1086,7 +1108,8 @@ $("go").onclick=()=>{const m=$("msg"),sl=/נטו|וטנ/.test($("paste").value)&
  g.forEach((l,c)=>{if(c==typed||!CL.includes(c))S.cards[c]=+$("irule").value});
  const ib="i"+Date.now().toString(36),skl=[];let n=0,ni=0,nm=0,nq=0;g.forEach((l,c)=>{const r=add(l,c,$("icur").value,ib);n+=r[0];ni+=r[1];nm+=r[2];nq+=r[3];skl.push(...r[4])});const sk=skl.length;
  const nm0=$("impname").value.trim().slice(0,80);$("impname").value="";
- S.imps=(Array.isArray(S.imps)?S.imps:[]).concat(Object.assign({id:ib,at:Date.now(),cards:[...g.keys()],sk:skl.slice(0,200)},nm0?{name:nm0}:{})).slice(-20);save();
+ const im0=Array.isArray(S.imps)?S.imps:[];S.imps=im0.concat(Object.assign({id:ib,at:Date.now(),cards:[...g.keys()],sk:skl.slice(0,200)},nm0?{name:nm0}:{})).slice(-20);
+ im0.filter(x=>x.files&&!S.imps.includes(x)).forEach(x=>fileDrop(x.id));if(impFile)fileSave(ib,impFile);save();
  m.textContent=`Added ${n} purchase${n==1?"":"s"}${ni?` and ${ni} income`:""}${nm?`, matched ${nm} you had already added`:""}${nq?`, ${nq} maybe match${nq==1?"":"es"} to check`:""}${sk?`, skipped ${sk} already saved`:""}${g.size>1?`, on ${g.size} cards (${[...g.keys()].join(", ")})`:""}.`;$("imprcn").hidden=false;
  // Standing orders ("הוראת קבע") not yet in Recurring are offered as recurring bills, one button each (latest row of each).
  const so=new Map();g.forEach((l,c)=>l.filter(x=>x.so&&!x.inc&&x.amt>0).forEach(x=>{const k=c+"|"+x.desc,o=so.get(k);if(!o||o.date<x.date)so.set(k,{desc:x.desc,amt:x.amt,date:x.date,card:c})}));
@@ -1111,7 +1134,7 @@ $("sample").onclick=()=>{const a=[["2026-11-02","Shufersal Deal Ramat Gan",312.4
  add(a.map(x=>({date:x[0],desc:x[1],amt:x[2]})),"My Visa");add(b.map(x=>({date:x[0],desc:x[1],amt:x[2]})),"Joint card");render()};
 $("card").oninput=impRule;
 $("cardpick").onchange=e=>{const v=e.target.value,c=$("card");newCard=v=="__new";c.value=newCard?"":v;c.hidden=!newCard;impRule();if(newCard)c.focus()};
-$("fopen").onclick=fileOpen;$("fvclose").onclick=fileClose;$("fpaste").onclick=()=>{fileShow(null);$("paste").value="";$("paste").focus()};
+$("fopen").onclick=()=>fileOpen();$("fvclose").onclick=fileClose;$("fpaste").onclick=()=>{fileShow(null);$("paste").value="";$("paste").focus()};
 document.addEventListener("keydown",e=>{if(e.key=="Escape"&&!$("fviewer").hidden)fileClose()});
 function recGen(){
  if(!Array.isArray(S.recur))S.recur=[];if(!S.recDone)S.recDone=bare();
@@ -1186,6 +1209,10 @@ document.addEventListener("click",e=>{const t=e.target;
  if(t.dataset.rok){const x=S.tx.find(y=>y.id==t.dataset.rok);if(x){delete x.mk;pushUndo("Marked as the same purchase",()=>{const y=S.tx.find(z=>z.id==x.id);if(y)y.mk=1});save();render()}return}
  if(t.dataset.run){rcnUnmerge(t.dataset.run);return}
  if(t.dataset.rundo){rcnUndoImp(t.dataset.rundo);return}
+ if(t.dataset.rtog){rcnTog(t.dataset.rtog);return}
+ if(t.dataset.rfile){fileOpen(fileLoad(t.dataset.rfile));return}
+ if(t.dataset.rfind){rcnFind=rcnFind==t.dataset.rfind?null:t.dataset.rfind;render();return}
+ if(t.dataset.rmw){const[a,b]=t.dataset.rmw.split(" ");rcnPick.clear();rcnPick.add(a);rcnPick.add(b);rcnFind=null;rcnMerge();return}
  if(t.dataset.rname){const x=(S.imps||[]).find(y=>y.id==t.dataset.rname);if(x){const v=prompt("Name of this import",x.name||"");if(v!=null){x.name=v.trim().slice(0,80);if(!x.name)delete x.name;save();render()}}return}
  if(t.hasAttribute("data-rmerge")){rcnMerge();return}
  if(t.hasAttribute("data-rdels")){rcnDelSel();return}

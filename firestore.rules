@@ -68,6 +68,20 @@ service cloud.firestore {
           && shortText('amt', 40) && shortText('desc', 200) && shortText('card', 60) && shortText('date', 40)
           && shortText('title', 200) && shortText('text', 500) && shortText('work', 10) && shortText('time', 20) && shortText('say', 200);
       }
+      // Statement files kept with their import (2026-12-06): files/{import}-{file}-{piece}, each a piece of the file as base64 text.
+      // Owner only; created and deleted, never changed.
+      match /files/{id} {
+        allow read, delete: if ownerWithProfile();
+        allow create: if ownerWithProfile() && id.matches('^[A-Za-z0-9]{1,40}-[0-9]{1,2}-[0-9]{1,2}$')
+          && request.resource.data.keys().hasOnly(['ib', 'k', 'n', 'of', 'name', 'type', 'd'])
+          && request.resource.data.ib is string && request.resource.data.ib.size() <= 40
+          && request.resource.data.k is int && request.resource.data.k >= 0 && request.resource.data.k < 30
+          && request.resource.data.n is int && request.resource.data.of is int
+          && request.resource.data.n >= 0 && request.resource.data.n < request.resource.data.of && request.resource.data.of <= 20
+          && request.resource.data.name is string && request.resource.data.name.size() <= 200
+          && request.resource.data.type is string && request.resource.data.type.size() <= 100
+          && request.resource.data.d is string && request.resource.data.d.size() <= 700000;
+      }
       // A month is named YYYY-MM; "none" holds rows without a date (the app's mk() in cloud.js).
       match /months/{doc} {
         allow read, delete: if ownerWithProfile();

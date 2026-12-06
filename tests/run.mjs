@@ -207,6 +207,23 @@ async function smoke() {
     eq(await d1.evaluate(() => [S.mstart, S.sk].join()), "12,amt", "first device");
     eq(await d2.evaluate(() => [S.mstart, S.sk].join()), "12,amt", "second device");
   });
+  await test("a statement file is saved in the account with its import, opens on the other device, and goes with Undo import", async () => {
+    const f = path.join(TMP, "cloudstmt.pdf"), g = await browser.newPage();
+    await g.setContent(`<html><body style="font:10px Arial"><table cellpadding="6"><tr><th>Date</th><th>Description</th><th>Amount</th></tr><tr><td>02/11/2026</td><td>Cloud Test Shop</td><td>12.30</td></tr></table></body></html>`);
+    await g.pdf({ path: f, format: "A4" }); await g.close();
+    if (!(await d1.locator("#p-imp").isVisible())) await d1.click('[data-p="imp"]');
+    await d1.setInputFiles("#file", f); await d1.waitForFunction(() => /^Read 1 purchase/.test(document.getElementById("msg").textContent), null, { timeout: 15000 });
+    await d1.click("#go"); await saved(d1);
+    const ib = await d1.evaluate(() => S.imps[S.imps.length - 1].id);
+    eq(await d1.evaluate(async ib => (await C.F.getDocsFromServer(C.F.collection(C.db, "users", C.user.uid, "files"))).docs.filter(d => d.data().ib == ib).length, ib), 1, "one piece saved on the server");
+    await d2.waitForFunction(ib => (S.imps || []).some(x => x.id == ib && x.files == 1), ib, { timeout: 15000 });
+    await d2.evaluate(() => { panel = "rcn"; render() }); await d2.click(`[data-rfile="${ib}"]`);
+    await d2.waitForFunction(() => { const c = document.querySelector("#fvpages canvas"); return c && c.width > 300 }, null, { timeout: 15000 });
+    eq(await d2.textContent("#fvname"), "cloudstmt.pdf", "opened on the other device"); await d2.click("#fvclose");
+    await d1.evaluate(() => { panel = "rcn"; render() }); await d1.click(`[data-rundo="${ib}"]`); await saved(d1);
+    await d1.waitForFunction(async ib => (await C.F.getDocsFromServer(C.F.collection(C.db, "users", C.user.uid, "files"))).docs.every(d => d.data().ib != ib), ib, { timeout: 15000 });
+    eq(await d1.evaluate(ib => S.imps.some(x => x.id == ib), ib), false, "import undone");
+  });
   await test("an account saved in the old single settings document is moved to prefs", async () => {
     await d1.evaluate(async () => {
       const F = C.F, at = n => F.doc(C.db, "users", C.user.uid, "data", n), o = Object.assign({}, S, { mstart: 7, sk: "desc" }); delete o.tx;
@@ -811,6 +828,25 @@ async function local() {
     p.once("dialog", d => d.accept()); await p.click('[aria-label="Delete Old card"]');
     eq(await p.evaluate(() => [CL.join("|"), S.tx.length, S.recur[0].card, S.defCard || "-"].join(";")), "Keep|Recurring;1;;-", "card, its purchase and default gone, bill moved to Recurring");
     await p.click("#undo"); eq(await p.evaluate(() => [CL.join("|"), S.tx.length, S.recur[0].card, S.defCard].join(";")), "Keep|Old card;2;Old card;Old card", "Undo");
+  });
+  await test("Recent: an import closes and opens with its arrow, shows its file, and a typed row finds its statement row to merge", async () => {
+    const f = path.join(TMP, "rcnfile.pdf"), g = await browser.newPage();
+    await g.setContent(`<html><body style="font:10px Arial"><table cellpadding="6"><tr><th>Date</th><th>Description</th><th>Amount</th></tr><tr><td>04/11/2026</td><td>Different Name Ltd</td><td>190.00</td></tr></table></body></html>`);
+    await g.pdf({ path: f, format: "A4" }); await g.close();
+    const p = await open("?local=1");
+    await p.evaluate(() => { localStorage.removeItem("rcnShut"); S.tx = [{ id: "h1", at: Date.now(), how: "hand", time: "09:00", date: "2026-11-14", desc: "dinner with Dana", amt: 190, card: "Cash", cat: "Eating out" }]; S.imps = []; S.cards = { "Max 5678": 100 }; save(); panel = "imp"; render() });
+    await p.selectOption("#cardpick", "Max 5678"); await p.setInputFiles("#file", f);
+    await p.waitForFunction(() => /^Read 1 purchase/.test(document.getElementById("msg").textContent), null, { timeout: 15000 });
+    await p.click("#go"); eq(await p.evaluate(() => S.imps[0].files), 1, "file kept with the import"); await p.click("#imprcn");
+    const ib = await p.evaluate(() => S.imps[0].id), sid = await p.evaluate(() => S.tx.find(t => t.desc == "Different Name Ltd").id);
+    // 10 days apart and different names: not matched by itself.
+    eq(await p.evaluate(() => S.tx.length), 2, "not merged by itself");
+    await p.click(`[data-rtog="i:${ib}"]`); eq(await p.locator(`[data-rsel="${sid}"]`).count(), 0, "closed: rows hidden");
+    await p.click(`[data-rtog="i:${ib}"]`); eq(await p.locator(`[data-rsel="${sid}"]`).count(), 1, "open again");
+    await p.click(`[data-rfile="${ib}"]`); await p.waitForFunction(() => document.querySelector("#fvpages canvas"), null, { timeout: 15000 }); await p.click("#fvclose");
+    await p.click('[data-rfind="h1"]'); await p.click(`[data-rmw="h1 ${sid}"]`);
+    eq(await p.evaluate(() => S.tx.map(t => [t.desc, t.cat, t.note || ""].join("|")).join(";")), "Different Name Ltd|Eating out|dinner with Dana", "merged: statement name, your category and name in the note");
+    await p.click("#undo"); eq(await p.evaluate(() => S.tx.length), 2, "Undo splits them again");
   });
   await test("close amounts with a word in common are a maybe match; an import can be named and renamed", async () => {
     const p = await open("?local=1");

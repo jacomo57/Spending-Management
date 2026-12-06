@@ -56,6 +56,16 @@ function listen(){const F=C.F,uid=C.user.uid,opt={includeMetadataChanges:true};l
  C.unsub.push(F.onSnapshot(F.doc(C.db,"users",uid,"data","prefs"),opt,onP,fail));
  C.unsub.push(F.onSnapshot(F.doc(C.db,"users",uid,"data","settings"),opt,onS,fail));
  C.unsub.push(F.onSnapshot(F.collection(C.db,"users",uid,"months"),opt,onM,fail))}
+// ---- Statement files (2026-12-06) ---- users/{uid}/files/{import}-{file}-{piece}: a file kept with its import, as base64 text in
+// pieces of 700,000 characters (Firestore allows 1 MiB a document). Read only when opened; deleted with the import.
+const FP=700000,b64=f=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).replace(/^[^,]*,/,""));r.onerror=no;r.readAsDataURL(f)});
+async function cloudFilePut(ib,l){const F=C.F,uid=C.user.uid;
+ for(let k=0;k<l.length;k++){const f=l[k],d=await b64(f),of=Math.max(1,Math.ceil(d.length/FP));
+  for(let n=0;n<of;n++)put("f:"+ib,F.setDoc(F.doc(C.db,"users",uid,"files",`${ib}-${k}-${n}`),{ib,k,n,of,name:f.name.slice(0,200),type:(f.type||"").slice(0,100),d:d.slice(n*FP,(n+1)*FP)}))}}
+async function cloudFileGet(ib){const F=C.F,q=await F.getDocs(F.query(F.collection(C.db,"users",C.user.uid,"files"),F.where("ib","==",ib))),by=new Map();
+ q.forEach(x=>{const v=x.data();if(!by.has(v.k))by.set(v.k,{v,p:[]});by.get(v.k).p[v.n]=v.d});
+ return [...by.keys()].sort((a,b)=>a-b).map(k=>{const{v,p}=by.get(k);if(p.length!=v.of||p.includes(undefined))return null;const s=atob(p.join("")),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return new File([u],v.name,{type:v.type})}).filter(Boolean)}
+async function cloudFileDel(ib){const F=C.F,q=await F.getDocs(F.query(F.collection(C.db,"users",C.user.uid,"files"),F.where("ib","==",ib)));q.forEach(x=>F.deleteDoc(x.ref).catch(()=>{}))}
 // ---- Phone inbox ---- (rules and layout: docs/backend.md)
 // users/{uid}/data/phone = {key}: while it exists, anything that sends that key can add items to users/{uid}/inbox without signing in
 // (a phone automation). This device turns each item into a purchase (inboxAdd in app.js; the row's id comes from the item's id, so two
@@ -132,6 +142,7 @@ async function delAccount(){const B=C.B,F=C.F,u=C.auth.currentUser,pw=$("delpass
  try{const q=await F.getDocsFromServer(F.collection(C.db,"users",u.uid,"months"));
   await Promise.all(q.docs.map(d=>F.deleteDoc(d.ref)));
   // The phone key and anything waiting in the inbox (skipped quietly if the rules for them are not published yet).
+  try{const fq=await F.getDocsFromServer(F.collection(C.db,"users",u.uid,"files"));await Promise.all(fq.docs.map(d=>F.deleteDoc(d.ref)))}catch(e){}
   try{await F.deleteDoc(F.doc(C.db,"users",u.uid,"data","phone"));const ib=await F.getDocsFromServer(F.collection(C.db,"users",u.uid,"inbox"));await Promise.all(ib.docs.map(d=>F.deleteDoc(d.ref)))}catch(e){}
   for(const n of["prefs","settings"])await F.deleteDoc(F.doc(C.db,"users",u.uid,"data",n));await F.deleteDoc(F.doc(C.db,"users",u.uid));
   await B.deleteUser(u);bye()}

@@ -112,6 +112,19 @@ Expect 'A changes the phone key' (Call Patch "users/$ua/data/phone" $ta (& $key 
 Expect 'Phone adds with the old key' (Call Post "users/$ua/inbox" $null (& $item $k1 '')) 403
 Expect 'A deletes the phone key' (Call Delete "users/$ua/data/phone" $ta) 200
 Expect 'Phone adds after the key is deleted' (Call Post "users/$ua/inbox" $null (& $item $k2 '')) 403
+$file = { param($n, $of, $d, $extra) '{"fields":{"ib":{"stringValue":"iabc"},"k":{"integerValue":"0"},"n":{"integerValue":"' + $n + '"},"of":{"integerValue":"' + $of + '"},"name":{"stringValue":"s.pdf"},"type":{"stringValue":"application/pdf"},"d":{"stringValue":"' + $d + '"}' + $extra + '}}' }
+Expect 'A saves a file piece' (Call Patch "users/$ua/files/iabc-0-0" $ta (& $file 0 1 'QUJD' '')) 200
+Expect 'A reads own file piece' (Call Get "users/$ua/files/iabc-0-0" $ta) 200
+Expect 'A lists own files' (Call Get "users/$ua/files" $ta) 200
+Expect 'A changes a saved file piece' (Call Patch "users/$ua/files/iabc-0-0" $ta (& $file 0 1 'REVG' '')) 403
+Expect 'A saves a file piece with a bad name' (Call Patch "users/$ua/files/iabc-x" $ta (& $file 0 1 'QUJD' '')) 403
+Expect 'A saves a file piece with an extra field' (Call Patch "users/$ua/files/iabc-0-1" $ta (& $file 0 1 'QUJD' ',"x":{"stringValue":"y"}')) 403
+Expect 'A saves a piece number past the count' (Call Patch "users/$ua/files/iabc-0-2" $ta (& $file 2 2 'QUJD' '')) 403
+Expect 'A saves a file piece that is too big' (Call Patch "users/$ua/files/iabc-0-3" $ta (& $file 0 1 ('x' * 700001) '')) 403
+Expect 'B reads A file piece' (Call Get "users/$ua/files/iabc-0-0" $tb) 403
+Expect 'Signed-out visitor lists A files' (Call Get "users/$ua/files" $null) 403
+Expect 'B saves a file piece for A' (Call Patch "users/$ua/files/iabc-1-0" $tb (& $file 0 1 'QUJD' '')) 403
+Expect 'A deletes own file piece' (Call Delete "users/$ua/files/iabc-0-0" $ta) 200
 Expect 'A deletes own month' (Call Delete "users/$ua/months/2026-11" $ta) 200
 Expect 'A deletes own settings' (Call Delete "users/$ua/data/settings" $ta) 200
 Expect 'B (with profile) reads A prefs' (Call Get "users/$ua/data/prefs" $tb) 403
