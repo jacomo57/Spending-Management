@@ -22,7 +22,7 @@ Moved out of `CLAUDE.md` on 2026-11-18 so that file stays short. Read this befor
 Tested on real Isracard and Max files (totals matched the statements). Uses the charged amount column, keeps identical rows, skips only already-saved copies on re-import, refunds are negative amounts, a bank-style file's positive rows become income, an edited purchase is not added again on re-import (`src`), an installment payment is dated in its own month and labelled like `3/5`. Pasted prose (email text) is read by `loose()`; a line with "refund", "reversal" or "זיכוי" is a refund.
 
 ## Payslip
-A PDF, a picture (text recognition in the browser: one reader, `readPicture()` in `app.js`, shared with the screenshot import; `payItems()` is the payslip part) or pasted text is read only for the net pay (`נטו לתשלום`), month and issue date (`slip()` in `app.js`) and becomes one income row. Real payslips are personal: never commit one (`*.pdf` is ignored).
+A card statement PDF (Isracard’s monthly one, `pdfRows()`) becomes tab-separated rows in the paste box, like a screenshot; any other PDF, a picture (text recognition in the browser: one reader, `readPicture()` in `app.js`, shared with the screenshot import; `payItems()` is the payslip part) or pasted text is read only for the net pay (`נטו לתשלום`), month and issue date (`slip()` in `app.js`) and becomes one income row. Real payslips are personal: never commit one (`*.pdf` is ignored).
 
 ## Numbers
 `calc(rows)` and `v(t)` in `app.js` are the only definition of spent, income and paybacks (rows with `inc:1`); budgets are `S.budget`. Every total on screen or in a report must come from them. The budget alert line (`#budalert`) lists categories at 80%+ and over 100% of their budget, from `calc().by`.

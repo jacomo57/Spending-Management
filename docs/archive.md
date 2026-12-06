@@ -395,3 +395,9 @@ The user confirmed on 2026-11-16 that the live site signs in and saves under the
 - User request: the bar that shows after ticking a row in Recent should stay at the bottom of the screen, not the end of the page.
 - Done: `.rselb` is position:fixed (centred, page width on desktop; above the tab bar on phone, one line); the list gets bottom room while it shows.
 - Checked: 76 tests (new check that the bar is fixed and on screen), screenshots desktop 900 px and phone 390 px with 30 rows. Not checked: a real phone, Hebrew (right-to-left) layout by eye.
+
+## 2026-12-06 (later): Isracard statement PDFs import
+- User report: uploading an Isracard monthly statement PDF said it couldn't find the net pay (נטו לתשלום): PDFs were read only as payslips, and this statement has a "נטו לתשלום" column header.
+- Done: `pdfRows()` reads the statement's two tables (abroad with the euro amount, and in Israel) into the paste box with the card from its last 4 digits; then the normal Import. Other PDFs still go to the payslip reader; the error now names both. `cardFrom()` shared with the screenshot import.
+- Learned: the sideways ad text in the margin sits 3 points off a purchase line (line tolerance raised to half the line height); the "סוג" header is a 1-point-high piece, so tiny pieces cannot simply be dropped.
+- Checked: the real statement (not committed): 23 of 23 rows, both table totals match the statement; npm test 77 (new made-up Isracard PDF test with a euro row and an installment). Not checked: a statement with refunds, other months, Max/Cal PDFs, a real phone.

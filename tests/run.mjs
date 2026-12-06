@@ -689,6 +689,28 @@ async function local() {
     await p.setInputFiles("#file", f); await p.locator("#slip").waitFor({ timeout: 20000 }); await p.click("#slipgo");
     eq(await p.locator("#msg").textContent(), "That payslip is already added.", "second upload"); eq(await rows(p), 1, "rows");
   });
+  await test("card statement PDF (Isracard layout): purchases abroad and in Israel are read, the card from its last 4 digits", async () => {
+    // Made-up merchants, laid out like Isracard's monthly PDF: each cell its own piece, the card type right of the name, the category left of it.
+    const c = (top, right, t) => `<div style="position:absolute;top:${top}px;right:${right}px;white-space:nowrap">${t}</div>`;
+    const html = `<html dir="rtl"><body style="font:11px Arial">` + [
+      [40, 20, "סוג כרטיס: פלטינה | כרטיס שמסתיים בספרות: 1234"], [90, 20, "רכישות בחו\"ל"],
+      [120, 20, "תאריך"], [120, 70, "סוג"], [120, 110, "שם בית העסק"], [120, 300, "סכום מקורי"], [120, 560, "סכום החיוב"],
+      [140, 20, "05/11/26"], [140, 75, "א"], [140, 110, "TEST CAFE ROMA"], [140, 300, "€"], [140, 315, "12.00"], [140, 560, "48.10"],
+      [152, 110, "ROMA"], [175, 20, "סה\"כ חיוב לתאריך 02/12/26"], [175, 560, "48.10"],
+      [220, 20, "תאריך עסקה"], [220, 80, "כרטיס בעסקה"], [220, 160, "שם בית עסק"], [220, 330, "ענף"], [220, 420, "סכום עסקה"], [220, 500, "סכום החיוב"], [220, 600, "פירוט נוסף"],
+      [240, 20, "03/11/26"], [240, 80, "תש. נייד"], [240, 160, "מכולת הדוגמה"], [240, 330, "מכולת/סופר"], [240, 420, "55.90"], [240, 500, "55.90"],
+      [260, 20, "04/11/26"], [260, 80, "תש. נייד"], [260, 160, "חנות ספרים בדיה בע\"מ"], [260, 330, "תרבות"], [260, 420, "360.00"], [260, 500, "120.00"], [260, 600, "תשלום 2 מתוך 3"],
+      [290, 20, "סה\"כ חיוב לתאריך 02/12/26"], [290, 500, "175.90"]].map(b => c(...b)).join("") + "</body></html>";
+    const f = path.join(TMP, "statement.pdf"), g = await browser.newPage();
+    await g.setContent(html); await g.pdf({ path: f, format: "A4" }); await g.close();
+    const p = await open("?local=1");
+    await p.locator("#p-imp").waitFor(); await p.setInputFiles("#file", f);
+    await text(p, "#msg", "Read 3 purchases from the PDF");
+    eq(await p.inputValue("#card"), "Card 1234", "card from the last 4 digits");
+    await p.click("#go");
+    eq(await p.evaluate(() => S.tx.map(t => [t.date, t.desc, t.amt, t.fx ? t.fx.c + " " + t.fx.a : ""].join("|")).sort().join("; ")),
+      "2026-11-03|מכולת הדוגמה|55.9|; 2026-11-05|TEST CAFE ROMA|48.1|EUR 12; 2026-12-04|חנות ספרים בדיה בע\"מ 2/3|120|", "rows, euro amount, installment");
+  });
   await test("payslip picture: the net pay is read from a JPEG; a picture without one is refused", async () => {
     const box = (top, left, t) => `<div style="position:absolute;top:${top}px;left:${left}px">${t}</div>`;
     const shot = async (name, body) => { const f = path.join(TMP, name), g = await browser.newPage({ viewport: { width: 900, height: 900 } }); await g.setContent(`<html dir="rtl"><body style="font:20px Arial;background:#fff">${body}</body></html>`); await g.screenshot({ path: f, type: "jpeg", quality: 85 }); await g.close(); return f };
@@ -750,7 +772,7 @@ async function local() {
     const f = path.join(TMP, "other.pdf"), g = await browser.newPage();
     await g.setContent("<p>Just a letter, total 120.00</p>"); await g.pdf({ path: f }); await g.close();
     await p.setInputFiles("#file", f);
-    await p.waitForFunction(() => /Couldn’t find the net pay/.test(document.getElementById("msg").textContent), null, { timeout: 20000 });
+    await p.waitForFunction(() => /Couldn’t find card purchases or the net pay/.test(document.getElementById("msg").textContent), null, { timeout: 20000 });
     eq(await p.locator("#slip").isVisible(), false, "no payslip row"); eq(await rows(p), 1, "rows");
     // PDFs that store Hebrew back to front, or one letter per piece: the label is still found and the nearest amount taken.
     const it = (s, x) => ({ s, x, y: 100, h: 10, p: 1 });

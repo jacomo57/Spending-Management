@@ -386,11 +386,33 @@ function slip(items){const lines=[],flat=s=>s.replace(/\s+/g,"");
  const mo=find("תלוש",/(\d{1,2})\/(20\d{2})/)||find("לחודש",/(\d{1,2})\/(20\d{2})/),dt=find("בתאריך",/\d{1,2}\/\d{1,2}\/20\d{2}/);
  return{net,month:mo&&+mo[1]>=1&&+mo[1]<=12?mo[1].padStart(2,"0")+"/"+mo[2]:"",date:dt?date(dt[0]):null}}
 const textItems=text=>text.split(/\r?\n/).flatMap((l,r)=>l.replace(/[₪|]/g," ").trim().split(/\s+/).filter(Boolean).map((s,k)=>({s,x:k,y:-r*10,h:4,p:0})));
+// A card statement PDF (Isracard's monthly one, 2026-12-06): a row is a line whose rightmost piece is a date and that has an amount.
+// Each table's header line ("תאריך … שם בית העסק … סכום") gives the name column's edges, so the card type on its right and the category
+// or original amount on its left are left out. The charged amount is the leftmost amount; "€ 23.00" in the row is the original amount.
+// The rows come back as the tab-separated text the importer already reads, to be checked in the paste box. {n:0} when none are found.
+// shortcut: tuned to Isracard's layout; another issuer's PDF may give no rows (then it is tried as a payslip), send a sample to extend it.
+function pdfRows(items){const lines=[],M=/^-?(\d{1,3}(,\d{3})+|\d+)\.\d{2}-?$/,FX={"€":"EUR","$":"USD","£":"GBP"},out=[];let hd=null,d4="";
+ // Half a line's height: the sideways ad text in the margin sits 3 points off a purchase's line and must not split it.
+ items.slice().sort((a,b)=>a.p-b.p||b.y-a.y).forEach(i=>{const l=lines[lines.length-1];if(l&&l.p==i.p&&Math.abs(l.y-i.y)<=Math.max(2,i.h*.5))l.it.push(i);else lines.push({p:i.p,y:i.y,it:[i]})});
+ const R=i=>i.x+(i.w||0)/2,L=i=>i.x-(i.w||0)/2,cell=s=>{s=s.replace(/\s+/g," ").trim();return /"/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};
+ for(const l of lines){const it=l.it.sort((a,b)=>b.x-a.x),t=it.map(i=>i.s).join(" ");
+  if(!d4){const m=/בספרות:?\s*(\d{4})(?!\d)/.exec(t);if(m)d4=m[1]}
+  const ni=it.findIndex(i=>/^שם/.test(i.s));
+  if(ni>=0&&/תאריך/.test(t)&&/סכום/.test(t)){let k=ni+1;while(k<it.length&&/^(בית|ה?עסק)$/.test(it[k].s))k++;const pd=it.find(i=>/^פירוט/.test(i.s));
+   hd={r:ni?(R(it[ni])+L(it[ni-1]))/2:1e9,l:k<it.length?R(it[k]):-1e9,dl:pd?L(pd)-60:null};continue}
+  if(!hd||!/^\d{1,2}\/\d{1,2}\/\d{2}(\d{2})?$/.test(it[0].s))continue;
+  const d=date(it[0].s),ms=it.filter(i=>M.test(i.s));if(!d||!ms.length)continue;
+  const ch=ms.reduce((a,b)=>b.x<a.x?b:a),sg=/-/.test(ch.s)?-1:1,amt=sg*num(ch.s.replace(/-/g,""));if(!amt)continue;
+  const desc=cell(it.filter(i=>i.x<hd.r&&i.x>hd.l&&!M.test(i.s)&&!FX[i.s]).map(i=>i.s).join(" "));if(!desc)continue;
+  const k=it.findIndex(i=>FX[i.s]),fa=k>=0&&it.slice(k+1).find(i=>M.test(i.s)&&i!=ch);
+  const det=hd.dl==null?"":cell(it.filter(i=>i.x<ch.x&&i.x>hd.dl&&!M.test(i.s)).map(i=>i.s).join(" "));
+  out.push([d,desc,amt,fa?sg*num(fa.s.replace(/-/g,"")):"",fa?FX[it[k].s]:"",det].join("\t"))}
+ return{n:out.length,d4,text:out.length?["תאריך עסקה","שם בית העסק","סכום חיוב","סכום עסקה","מטבע עסקה","פירוט נוסף"].join("\t")+"\n"+out.join("\n"):""}}
 // PDF reader (pdf.js, legacy build, in vendor/): loads on first use, like the Excel library. Only the first 5 pages are read.
 function loadPdf(){return window.PDFJS?Promise.resolve(PDFJS):import("./vendor/pdf.min.mjs").then(m=>{m.GlobalWorkerOptions.workerSrc="vendor/pdf.worker.min.mjs";return window.PDFJS=m})}
 async function pdfItems(buf){const L=await loadPdf(),task=L.getDocument({data:buf}),out=[];
  try{const doc=await task.promise;for(let p=1;p<=Math.min(doc.numPages,5);p++){const tc=await(await doc.getPage(p)).getTextContent();
-  tc.items.forEach(i=>{const s=(i.str||"").replace(/₪/g,"").trim();if(s)out.push({s,x:i.transform[4]+(i.width||0)/2,y:i.transform[5],h:i.height||10,p})})}}
+  tc.items.forEach(i=>{const s=(i.str||"").replace(/₪/g,"").trim();if(s)out.push({s,x:i.transform[4]+(i.width||0)/2,w:i.width||0,y:i.transform[5],h:i.height||10,p})})}}
  finally{task.destroy().catch(()=>{})}
  return out}
 // Pictures (a payslip photo or screenshot, a screenshot of a card app's charges): ONE reader for all of them. The text is recognised inside the
@@ -485,13 +507,17 @@ function slipAdd(){const s=slipP,d=$("slipdate").value;if(!s)return;if(!d){$("ms
  $("msg").textContent="Added "+desc+" as income.";render()}
 // readN: when another file is picked while one is still being read, only the newest one's result is shown.
 let readN=0;
+// The card from the file's last 4 digits, unless the user typed another one.
+function cardFrom(d4){const c=$("card");if(d4&&(!c.value.trim()||c.value==autoCard)){c.value=autoCard=byDigits(CL,d4)||"Card "+d4;impRule()}}
 function readFile(f){const m=$("msg"),r=new FileReader(),my=++readN;slipShow(null);
  if(/^image\//.test(f.type)||/\.(jpe?g|png|webp|bmp)$/i.test(f.name)){m.textContent="Reading the picture… this can take up to a minute.";
-  return readPicture(f).then(async P=>{try{const sh=await shotRows(P).catch(()=>({n:0}));if(my!=readN)return;if(sh.n){$("file").value="";$("paste").value=sh.text;const c=$("card");if(sh.d4&&(!c.value.trim()||c.value==autoCard)){c.value=autoCard=byDigits(CL,sh.d4)||"Card "+sh.d4;impRule()}
+  return readPicture(f).then(async P=>{try{const sh=await shotRows(P).catch(()=>({n:0}));if(my!=readN)return;if(sh.n){$("file").value="";$("paste").value=sh.text;cardFrom(sh.d4);
     m.textContent="Read "+sh.n+" purchase"+(sh.n==1?"":"s")+" from the picture"+(sh.skip?" ("+sh.skip+" skipped: date, amount or name unclear)":"")+(sh.est?". "+sh.est+" done abroad: set to "+sh.trip.cur+" from the trip "+sh.trip.name+", the foreign amount is worked out at that day's rate":"")+(sh.kept?". "+sh.kept+" done abroad stay in "+homeC()+" (no trip with a currency covers the date, or no exchange rate)":"")+". Check the card and the rows against the screenshot, then press Import and sort.";return}
    const s=slip(await payItems(P));if(my!=readN)return;$("file").value="";m.textContent=s?"Check the amount against the payslip before adding it.":"Couldn’t find the net pay (נטו לתשלום) in that picture. Try a sharper, straight picture, or use + Add income and type the amount.";slipShow(s)}finally{P.close()}}).catch(()=>{if(my!=readN)return;$("file").value="";m.textContent="Couldn’t read that picture."})}
  if(/\.pdf$/i.test(f.name)){m.textContent="Reading the file…";
-  r.onload=()=>pdfItems(r.result).then(it=>{if(my!=readN)return;const s=slip(it);$("file").value="";m.textContent=s?"":it.length?"Couldn’t find the net pay (נטו לתשלום) in that PDF. Card statements import from Excel or CSV.":"That PDF has no text to read (a scan). Save the page as a picture and pick that instead.";slipShow(s)})
+  r.onload=()=>pdfItems(r.result).then(it=>{if(my!=readN)return;$("file").value="";const sh=pdfRows(it);
+   if(sh.n){$("paste").value=sh.text;cardFrom(sh.d4);m.textContent="Read "+sh.n+" purchase"+(sh.n==1?"":"s")+" from the PDF. Check the card and the rows against the statement, then press Import and sort.";return}
+   const s=slip(it);m.textContent=s?"":it.length?"Couldn’t find card purchases or the net pay (נטו לתשלום) in that PDF. So far PDFs from Isracard are read; other cards import from Excel or CSV.":"That PDF has no text to read (a scan). Save the page as a picture and pick that instead.";slipShow(s)})
    .catch(e=>{if(my!=readN)return;$("file").value="";m.textContent=e&&e.name=="PasswordException"?"That PDF is locked with a password. Open it, copy its text and paste it below, or save a copy without the password.":"Couldn’t read that PDF."});
   return r.readAsArrayBuffer(f)}
  if(!/\.xlsx?$/i.test(f.name)){r.onload=()=>{$("paste").value=r.result};return r.readAsText(f)}
