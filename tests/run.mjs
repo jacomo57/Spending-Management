@@ -792,6 +792,28 @@ async function local() {
     eq(await p.evaluate(() => JSON.stringify(parse($("paste").value).map(x => [x.date, x.amt, x.fx.c, x.fx.a]))), '[["2026-11-30",1176.64,"EUR",321],["2026-11-29",31.4,"EUR",8.6]]', "amounts, dates and euro amounts");
     eq(await p.evaluate(() => parse($("paste").value).map(x => /^(ZEBRA WORKS|NORD KIOSK) BERLIN DEU$/.test(x.desc)).join()), "true,true", "merchant names");
     await p.click("#go"); eq(await rows(p), 2, "rows imported"); eq(await p.evaluate(() => S.tx.filter(t => t.fx && t.fx.c == "EUR").length), 2, "euro rows");
+    // Two screenshots at once (the list scrolled): the purchase in both is read once.
+    const f2 = path.join(TMP, "charges2.png"), g2 = await browser.newPage({ viewport: { width: 1000, height: 800 } });
+    await g2.setContent(`<html dir="rtl"><body style="font-family:Arial;background:#fff">${box(40, "right:40px", "חיוב ב-02.12.26 סה\"כ: ₪1,208.04", "font-size:30px") + item(160, "31.40", "NORD KIOSK BERLIN DEU", "29.11.26", "8.60") + item(400, "45.10", "ALPHA CAFE ROMA ITA", "28.11.26", "12.30")}</body></html>`);
+    await g2.screenshot({ path: f2, type: "png" }); await g2.close();
+    await p.setInputFiles("#file", [f, f2]);
+    await p.waitForFunction(() => /^Read \d+ purchases? from 2 pictures/.test(document.getElementById("msg").textContent), null, { timeout: 240000 });
+    eq(await p.evaluate(() => parse($("paste").value).map(x => x.amt).join()), "1176.64,31.4,45.1", "three purchases, the shared one once");
+    eq(await p.textContent("#fname"), "2 pictures", "file line");
+  });
+  await test("close amounts with a word in common are a maybe match; an import can be named and renamed", async () => {
+    const p = await open("?local=1");
+    await p.evaluate(() => { const now = Date.now(); S.tx = [
+      { id: "b1", at: now, how: "hand", time: "09:00", date: "2026-11-11", desc: "booking hotel", amt: 1900, card: "Max 5678", cat: "Fun & travel" },
+      { id: "b2", at: now, how: "hand", time: "10:00", date: "2026-11-11", desc: "pizza", amt: 100, card: "Max 5678", cat: "Eating out" },
+      { id: "b3", at: now, how: "hand", time: "11:00", date: "2026-11-11", desc: "shoes", amt: 200, card: "Max 5678", cat: "Shopping" }]; S.imps = []; save(); render() });
+    await p.evaluate(() => { panel = "imp"; render() }); await p.fill("#impname", "07/11 Max statement");
+    // Booking: 0.2% apart, "booking" in both; pizza: 1% apart; shoes: 2.5% apart and no word in common, so a new row.
+    eq(await paste(p, "Max 5678", "date,description,amount\n2026-11-10,BOOKING.COM AMSTERDAM,1903.50\n2026-11-11,PIZZA HUT,101\n2026-11-11,FOOT LOCKER,205"), "Added 1 purchase, 2 maybe matches to check.", "import");
+    eq(await p.evaluate(() => ["b1", "b2", "b3"].map(id => { const t = S.tx.find(x => x.id == id); return t.desc + ":" + (t.mk || 0) }).join("|")), "BOOKING.COM AMSTERDAM:1|PIZZA HUT:1|shoes:0", "maybe matches");
+    eq(await p.evaluate(() => S.imps[0].name), "07/11 Max statement", "import name saved"); eq(await p.inputValue("#impname"), "", "name box cleared");
+    await p.click("#imprcn"); await text(p, "#rcnlist", "07/11 Max statement"); await text(p, "#rcnlist", "The names share a word and the amount is close");
+    p.once("dialog", d => d.accept("Max November")); await p.click("[data-rname]"); await text(p, "#rcnlist", "Max November");
   });
   await test("screenshot of the Platina list: Hebrew names, the card from the heading, a purchase abroad takes the trip's currency, the discount line is ignored", async () => {
     // Amount on the left in shekels; merchant right-aligned with its date under it; "בוצע בחו"ל" beside the date of a purchase abroad. Made-up merchants.

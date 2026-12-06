@@ -258,6 +258,8 @@ const howOf=t=>t.how||(String(t.id).startsWith("rec-")?"rec":t.auto||String(t.id
 const unmatched=t=>!t.inc&&!t.solo&&!t.ib&&t.src==null&&["hand","phone"].includes(howOf(t));
 // Two descriptions name the same place: the same first word (4+ letters, 3+ in Hebrew), or one inside the other.
 const near=(a,b)=>{a=String(a||"").toLowerCase().trim();b=String(b||"").toLowerCase().trim();if(!a||!b)return false;const f=first(a);return !!f&&f==first(b)||a.length>2&&b.includes(a)||b.length>2&&a.includes(b)};
+// The two descriptions share a word (4+ letters, 3+ in Hebrew, not a common word).
+const words=(a,b)=>{const w=s=>(String(s||"").toLowerCase().match(/\p{L}+/gu)||[]).filter(x=>x.length>=(/[a-z]/.test(x)?4:3)&&!STOP.has(x)),B=new Set(w(b));return w(a).some(x=>B.has(x))};
 // The row as it was before a merge (t.was), so "Not the same" and Undo import can bring it back.
 const snap=t=>{const{was,...o}=t;return JSON.parse(JSON.stringify(o))};
 // Matching (2026-12-06, user asked: typed purchases follow the same rules as phone ones). A purchase typed in the app or sent by the phone
@@ -277,8 +279,13 @@ function add(list,card,ccy,ib){const id=rid,have=bare(),alt=bare(),far=(a,b)=>Ma
   if(!x.inc){const mob=/נייד|mobile|wallet|apple|google pay/i.test(x.pay||""),
    same=t=>fc?!!t.fx&&t.fx.c==fc&&Math.abs(t.fx.a-x.amt)<.005:Math.abs(t.amt-x.amt)<.005||!!(x.fx&&t.fx&&t.fx.c==x.fx.c&&Math.abs(t.fx.a-x.fx.a)<.005),
    sure=t=>rec(t)||t.card==card||near(t.desc,x.desc),
-   ok=pend.filter(t=>rec(t)?t.card==card&&(same(t)||t.desc==x.desc)&&far(t.date,x.date)<=7:same(t)&&far(t.date,x.date)<=2).sort((a,b)=>sure(b)-sure(a)||(b.card==card)-(a.card==card)||(x.pay?((b.via=="w")==mob)-((a.via=="w")==mob):0)||far(a.date,x.date)-far(b.date,x.date)),t=ok[0];
-   if(t){pend.splice(pend.indexOf(t),1);const mk=!sure(t);t.was=snap(t);if(t.desc&&t.desc!=x.desc&&!t.note)t.note=t.desc.slice(0,500);if(t.cat=="Other")t.cat=guess(x.desc,x.hint);
+   // Close (2026-12-06, user asked): an amount within 2% (€540 typed, €540.90 charged) AND a word in common ("booking hotel" and
+   // "BOOKING.COM") is always a maybe; exact amounts come first.
+   r2=(a,b)=>Math.abs(a-b)<=.02*Math.max(Math.abs(a),Math.abs(b)),
+   close=t=>!rec(t)&&words(t.desc,x.desc)&&(fc?!!t.fx&&t.fx.c==fc&&r2(t.fx.a,x.amt):!!t.amt&&r2(t.amt,x.amt)||!!(x.fx&&t.fx&&t.fx.c==x.fx.c&&r2(t.fx.a,x.fx.a))),
+   sc=t=>same(t)?(sure(t)?2:1):0,
+   ok=pend.filter(t=>rec(t)?t.card==card&&(same(t)||t.desc==x.desc)&&far(t.date,x.date)<=7:(same(t)||close(t))&&far(t.date,x.date)<=2).sort((a,b)=>sc(b)-sc(a)||(b.card==card)-(a.card==card)||(x.pay?((b.via=="w")==mob)-((a.via=="w")==mob):0)||far(a.date,x.date)-far(b.date,x.date)),t=ok[0];
+   if(t){pend.splice(pend.indexOf(t),1);const mk=!sure(t)||!rec(t)&&!same(t);t.was=snap(t);if(t.desc&&t.desc!=x.desc&&!t.note)t.note=t.desc.slice(0,500);if(t.cat=="Other")t.cat=guess(x.desc,x.hint);
     t.date=x.date;t.desc=x.desc;t.card=card;delete t.auto;t.how="imp";t.src=id(x);if(ib)t.ib=ib;if(mk){t.mk=1;nq++}else{delete t.mk;nm++}
     if(fc){t.fx={c:fc,a:x.amt,r:0};t.amt=0}else{t.amt=x.amt;if(x.fx)t.fx={c:x.fx.c,a:x.fx.a,r:x.amt/x.fx.a,m:1};else if(t.fx&&t.fx.a){t.fx.r=x.amt/t.fx.a;t.fx.m=1}}return}}
   const t={id:uid(),at:Date.now(),date:x.date,desc:x.desc,amt:x.amt,card,cat:x.inc?"":guess(x.desc,x.hint),how:"imp"};if(ib)t.ib=ib;
@@ -538,15 +545,29 @@ function syncCard(){const c=$("card"),v=c.value.trim(),cl=CL.filter(x=>x!="Recur
  p.value=nw?"__new":v;c.hidden=!nw}
 // The file being imported shows as its name and a View file button (PDFs and pictures); the text read from it stays in the hidden paste box.
 let impFile=null,fvN=0;
-function fileShow(f){impFile=f;$("fview").hidden=!f;$("paste").hidden=!!f;if(!f)return;$("fname").textContent=f.name;$("fopen").hidden=!/\.(pdf|jpe?g|png|webp|bmp)$/i.test(f.name)&&!/^image\//.test(f.type)}
-async function fileOpen(){const f=impFile,box=$("fvpages"),my=++fvN;if(!f)return;box.innerHTML="";$("fvname").textContent=f.name;$("fviewer").hidden=false;
- if(!/\.pdf$/i.test(f.name)){const i=new Image();i.alt=f.name;i.src=URL.createObjectURL(f);i.onload=i.onerror=()=>URL.revokeObjectURL(i.src);return box.append(i)}
+// impFile: the list of files (several only for pictures).
+const isPic=f=>/^image\//.test(f.type)||/\.(jpe?g|png|webp|bmp)$/i.test(f.name);
+function fileShow(f){impFile=f&&[].concat(f);$("fview").hidden=!f;$("paste").hidden=!!f;if(!f)return;const l=impFile;$("fname").textContent=l.length>1?l.length+" pictures":l[0].name;$("fopen").hidden=!l.every(x=>isPic(x)||/\.pdf$/i.test(x.name))}
+async function fileOpen(){const l=impFile,box=$("fvpages"),my=++fvN;if(!l)return;const f=l[0];box.innerHTML="";$("fvname").textContent=l.length>1?l.length+" pictures":f.name;$("fviewer").hidden=false;
+ if(!/\.pdf$/i.test(f.name))return l.forEach(f=>{const i=new Image();i.alt=f.name;i.src=URL.createObjectURL(f);i.onload=i.onerror=()=>URL.revokeObjectURL(i.src);box.append(i)});
  let task=null;
  try{const L=await loadPdf();task=L.getDocument({data:await f.arrayBuffer()});const doc=await task.promise;
   for(let n=1;n<=doc.numPages&&my==fvN;n++){const pg=await doc.getPage(n),v0=pg.getViewport({scale:1}),v=pg.getViewport({scale:(box.clientWidth||360)/v0.width*Math.min(2,devicePixelRatio||1)}),c=document.createElement("canvas");
    c.width=v.width;c.height=v.height;if(my!=fvN)break;box.append(c);await pg.render({canvasContext:c.getContext("2d"),viewport:v}).promise}}
  catch(e){if(my==fvN)box.textContent="Couldn’t show that file."}finally{if(task)task.destroy().catch(()=>{})}}
 function fileClose(){fvN++;$("fviewer").hidden=true;$("fvpages").innerHTML=""}
+// Several screenshots of one card at once (2026-12-06, user asked): read one after another. Screenshots of a scrolled list overlap, so a
+// row read in two pictures is kept as many times as the one picture that has it most (two equal purchases in one picture stay two).
+// shortcut: a row the OCR reads slightly differently in two pictures stays twice; Recent's Delete fixes it.
+async function readPics(l){const m=$("msg"),my=++readN,cnt=new Map();slipShow(null);fileShow(l);let head="",d4="",skip=0,bad=0;
+ for(let i=0;i<l.length;i++){m.textContent=`Reading picture ${i+1} of ${l.length}… up to a minute each.`;let sh={n:0};
+  try{const P=await readPicture(l[i]);try{sh=await shotRows(P).catch(()=>({n:0}))}finally{P.close()}}catch(e){}
+  if(my!=readN)return;if(!sh.n){bad++;continue}
+  const ls=sh.text.split("\n"),c=new Map();head=ls[0];ls.slice(1).forEach(x=>c.set(x,(c.get(x)||0)+1));c.forEach((k,x)=>cnt.set(x,Math.max(cnt.get(x)||0,k)));d4=d4||sh.d4;skip+=sh.skip||0}
+ $("file").value="";const rows=[...cnt].flatMap(([x,k])=>Array(k).fill(x));
+ if(!rows.length){m.textContent="Couldn’t find purchases in those pictures. Try one at a time, or sharper screenshots.";return}
+ $("paste").value=[head,...rows].join("\n");cardFrom(d4);
+ m.textContent=`Read ${rows.length} purchase${rows.length==1?"":"s"} from ${l.length} pictures`+(bad?` (${bad} with none found)`:"")+(skip?`, ${skip} skipped: date, amount or name unclear`:"")+". A purchase in two pictures is counted once. Check the card and the rows against the screenshots, then press Import and sort."}
 function readFile(f){const m=$("msg"),r=new FileReader(),my=++readN;slipShow(null);fileShow(f);
  if(/^image\//.test(f.type)||/\.(jpe?g|png|webp|bmp)$/i.test(f.name)){m.textContent="Reading the picture… this can take up to a minute.";
   return readPicture(f).then(async P=>{try{const sh=await shotRows(P).catch(()=>({n:0}));if(my!=readN)return;if(sh.n){$("file").value="";$("paste").value=sh.text;cardFrom(sh.d4);
@@ -601,7 +622,7 @@ function clean(o){const id=x=>String(x||"").replace(/[^\w:.-]/g,"")||uid();
    return y}).filter(y=>y.tag&&!seen.has(y.tag)&&seen.add(y.tag));if(!o.trips.length)delete o.trips}else delete o.trips;
  if(!(o.trips||[]).some(x=>x.tag==o.trip))delete o.trip;
  // Imports (Recent page): when, which cards, and the rows skipped as already saved.
- if(Array.isArray(o.imps)){o.imps=o.imps.filter(x=>x&&typeof x=="object").slice(-20).map(x=>({id:String(x.id||"").replace(/[^\w:.-]/g,""),at:+x.at||0,cards:(Array.isArray(x.cards)?x.cards:[]).slice(0,20).map(c=>String(c).slice(0,200)),
+ if(Array.isArray(o.imps)){o.imps=o.imps.filter(x=>x&&typeof x=="object").slice(-20).map(x=>({...(x.name?{name:String(x.name).slice(0,80)}:{}),id:String(x.id||"").replace(/[^\w:.-]/g,""),at:+x.at||0,cards:(Array.isArray(x.cards)?x.cards:[]).slice(0,20).map(c=>String(c).slice(0,200)),
   sk:(Array.isArray(x.sk)?x.sk:[]).slice(0,200).filter(s=>s&&typeof s=="object").map(s=>({date:String(s.date||"").slice(0,10),desc:String(s.desc||"").slice(0,200),amt:+s.amt||0,card:String(s.card||"").slice(0,200)}))})).filter(x=>x.id);if(!o.imps.length)delete o.imps}else delete o.imps;
  if(o.hide&&typeof o.hide=="object"){const h=bare();for(const k in o.hide){const x=o.hide[k];if(x===1)h[k]=1;else if(Array.isArray(x)){const a=x.filter(c=>typeof c=="string");if(a.length)h[k]=a}}o.hide=h}else delete o.hide;
  for(const k of["rules","alias","icon"])if(o[k]&&typeof o[k]=="object")for(const c in o[k])o[k][c]=String(o[k][c]).slice(0,k=="icon"?8:1e4);else delete o[k];
@@ -921,14 +942,14 @@ function rcnDraw(){const since=Date.now()-60*864e5,imps=Array.isArray(S.imps)?S.
  $("rcnseg").innerHTML=[["all","All"],["mk","Maybe",nMk],["open","No statement",nOpen]].map(([k,l,c])=>`<button data-rseg="${k}" class="${rcnSeg==k?"on":""}" aria-pressed="${rcnSeg==k}">${l}${c!=null?` <span class="cnt">${c}</span>`:""}</button>`).join("");
  const row=t=>{const s=rst(t),w=t.was,on=rcnPick.has(t.id);return `<div class="rr${on?" on":""} r-${s}"><input type="checkbox" data-rsel="${t.id}"${on?" checked":""} aria-label="Select ${esc(t.desc||"row")}">
   <span class="rd">${rDate(t.date)}</span><span class="rn"><span dir="auto">${esc(t.desc||"(no description)")}</span><small dir="auto"><span class="rdm">${rDate(t.date)} · </span>${esc(t.card||"")}${t.cat&&!t.inc?" · "+ic(t.cat)+esc(t.cat):""}</small></span><span class="ra">${fmt(t.amt,2)}${fxLine(t)}</span><span class="bdg b-${s}">${BADGE[s]}</span><button class="x" data-rdel="${t.id}" aria-label="Delete ${esc(t.desc||"row")}">✕</button>
-  ${w?`<div class="rw"><span>${s=="mk"?"Only the amount and date match. ":""}Was <b dir="auto">${esc(w.desc||"(no description)")}</b> · ${rDate(w.date)} · <span dir="auto">${esc(w.card||"")}</span> · ${HOWN[howOf(w)]}</span><span class="row">${s=="mk"?`<button class="pri" data-rok="${t.id}">Same purchase</button>`:""}<button data-run="${t.id}">Not the same</button></span></div>`:""}</div>`};
+  ${w?`<div class="rw"><span>${s=="mk"?(words(w.desc,t.desc)?"The names share a word and the amount is close. ":"Only the amount and date match. "):""}Was <b dir="auto">${esc(w.desc||"(no description)")}</b> · ${rDate(w.date)}${Math.abs((w.amt||0)-(t.amt||0))>.005&&w.amt?" · "+fmt(w.amt):""} · <span dir="auto">${esc(w.card||"")}</span> · ${HOWN[howOf(w)]}</span><span class="row">${s=="mk"?`<button class="pri" data-rok="${t.id}">Same purchase</button>`:""}<button data-run="${t.id}">Not the same</button></span></div>`:""}</div>`};
  const byD=(a,b)=>b.date.localeCompare(a.date)||(b.at||0)-(a.at||0);let h="";
  if(rcnSeg!="all"){const l=S.tx.filter(t=>rcnSeg=="mk"?t.mk:unmatched(t)&&t.at>since).sort(byD);
-  h=`<div class="rg"><div class="sub">${rcnSeg=="mk"?"Merged because the amount and date match, but the card and the description do not. Check each one.":"Purchases you typed or sent from the phone in the last 60 days that no statement has matched yet. Cash purchases stay here."}</div>${l.map(row).join("")||`<div class="sub">None.</div>`}</div>`}
+  h=`<div class="rg"><div class="sub">${rcnSeg=="mk"?"Merged because the amount and date match but the card and the description do not, or because the amount is close and the names share a word. Check each one.":"Purchases you typed or sent from the phone in the last 60 days that no statement has matched yet. Cash purchases stay here."}</div>${l.map(row).join("")||`<div class="sub">None.</div>`}</div>`}
  else{if(nMk)h+=`<button class="rban" data-rseg="mk">⚠ ${nMk} maybe match${nMk==1?"":"es"} to check ›</button>`;
   h+=[...G.values()].filter(g=>g.rows.length||g.imp&&g.imp.sk.length).sort((a,b)=>b.at-a.at).slice(0,30).map(g=>{let hd;
    if(g.kind=="imp"&&g.k.startsWith("i:")){const ib=g.k.slice(2),x=g.imp,cs=x?x.cards:[...new Set(g.rows.map(t=>t.card))],c=k=>g.rows.filter(t=>rst(t)==k).length,sk=x?x.sk:[];
-    hd=`<div class="rgh"><span><b>Statement import</b> <span class="sub" dir="auto">${esc(cs.join(", "))}${g.at?" · "+esc(rWhen(g.at)):""}</span></span>${g.rows.length?`<button class="danger" data-rundo="${ib}">Undo import</button>`:""}</div>
+    hd=`<div class="rgh"><span><b dir="auto">${esc(x&&x.name||"Statement import")}</b>${x?` <button class="lnk" data-rname="${ib}">Rename</button>`:""} <span class="sub" dir="auto">${esc(cs.join(", "))}${g.at?" · "+esc(rWhen(g.at)):""}</span></span>${g.rows.length?`<button class="danger" data-rundo="${ib}">Undo import</button>`:""}</div>
      <div class="rsum">${[["new","new"],["mg","merged"],["mk","maybe"],["inc","income"]].map(([k,l])=>c(k)?`<span class="bdg b-${k}">${c(k)} ${l}</span>`:"").join("")}${sk.length?`<span class="bdg b-ok">${sk.length} already saved</span>`:""}</div>`+
      (sk.length?`<details class="rsk"><summary>${sk.length} skipped: already saved</summary>${sk.map(s=>`<div class="rr sk"><span></span><span class="rd">${rDate(s.date)}</span><span class="rn"><span dir="auto">${esc(s.desc)}</span><small dir="auto">${esc(s.card)}</small></span><span class="ra">${fmt(s.amt,2)}</span></div>`).join("")}</details>`:"")}
    else hd=`<div class="rgh"><span><b>${{hand:"Typed by you",phone:"From the phone",rec:"Recurring bills",imp:"From a statement"}[g.kind]}</b> <span class="sub">${esc(rWhen(g.at).replace(/ \d\d:\d\d$/,""))} · ${g.rows.length}</span></span></div>`;
@@ -1064,7 +1085,8 @@ $("go").onclick=()=>{const m=$("msg"),sl=/נטו|וטנ/.test($("paste").value)&
  p.forEach(x=>{const c=cardOf(x.d4);if(!g.has(c))g.set(c,[]);g.get(c).push(x)});
  g.forEach((l,c)=>{if(c==typed||!CL.includes(c))S.cards[c]=+$("irule").value});
  const ib="i"+Date.now().toString(36),skl=[];let n=0,ni=0,nm=0,nq=0;g.forEach((l,c)=>{const r=add(l,c,$("icur").value,ib);n+=r[0];ni+=r[1];nm+=r[2];nq+=r[3];skl.push(...r[4])});const sk=skl.length;
- S.imps=(Array.isArray(S.imps)?S.imps:[]).concat({id:ib,at:Date.now(),cards:[...g.keys()],sk:skl.slice(0,200)}).slice(-20);save();
+ const nm0=$("impname").value.trim().slice(0,80);$("impname").value="";
+ S.imps=(Array.isArray(S.imps)?S.imps:[]).concat(Object.assign({id:ib,at:Date.now(),cards:[...g.keys()],sk:skl.slice(0,200)},nm0?{name:nm0}:{})).slice(-20);save();
  m.textContent=`Added ${n} purchase${n==1?"":"s"}${ni?` and ${ni} income`:""}${nm?`, matched ${nm} you had already added`:""}${nq?`, ${nq} maybe match${nq==1?"":"es"} to check`:""}${sk?`, skipped ${sk} already saved`:""}${g.size>1?`, on ${g.size} cards (${[...g.keys()].join(", ")})`:""}.`;$("imprcn").hidden=false;
  // Standing orders ("הוראת קבע") not yet in Recurring are offered as recurring bills, one button each (latest row of each).
  const so=new Map();g.forEach((l,c)=>l.filter(x=>x.so&&!x.inc&&x.amt>0).forEach(x=>{const k=c+"|"+x.desc,o=so.get(k);if(!o||o.date<x.date)so.set(k,{desc:x.desc,amt:x.amt,date:x.date,card:c})}));
@@ -1164,6 +1186,7 @@ document.addEventListener("click",e=>{const t=e.target;
  if(t.dataset.rok){const x=S.tx.find(y=>y.id==t.dataset.rok);if(x){delete x.mk;pushUndo("Marked as the same purchase",()=>{const y=S.tx.find(z=>z.id==x.id);if(y)y.mk=1});save();render()}return}
  if(t.dataset.run){rcnUnmerge(t.dataset.run);return}
  if(t.dataset.rundo){rcnUndoImp(t.dataset.rundo);return}
+ if(t.dataset.rname){const x=(S.imps||[]).find(y=>y.id==t.dataset.rname);if(x){const v=prompt("Name of this import",x.name||"");if(v!=null){x.name=v.trim().slice(0,80);if(!x.name)delete x.name;save();render()}}return}
  if(t.hasAttribute("data-rmerge")){rcnMerge();return}
  if(t.hasAttribute("data-rdels")){rcnDelSel();return}
  if(t.hasAttribute("data-rclr")){rcnPick.clear();render();return}
@@ -1281,7 +1304,7 @@ document.addEventListener("change",e=>{const t=e.target;
  else if(t.id=="icur")t.dataset.k=1;
  else if(t.id=="cur"&&CCY[t.value])changeHome(t.value);
  else if(t.id=="buy"&&CCY[t.value]){S.buy=t.value;save();render()}
- else if(t.id=="file"&&t.files[0])readFile(t.files[0])});
+ else if(t.id=="file"&&t.files[0]){const l=[...t.files];if(l.length==1)readFile(l[0]);else if(l.every(isPic))readPics(l);else{t.value="";$("msg").textContent="Pick one file, or several pictures of the same card."}}});
 // Installable app: sw.js keeps a copy of the app's files so it opens offline (rules at the top of sw.js).
 // APPV is the version this page was loaded as (stamped by tools/stamp.mjs). A newer sw.js that finishes installing is told
 // our version: if they match it takes over quietly, otherwise it answers "update" and the Reload notice is shown.
