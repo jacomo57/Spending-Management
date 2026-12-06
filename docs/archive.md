@@ -437,3 +437,6 @@ The user confirmed on 2026-11-16 that the live site signs in and saves under the
 
 ## 2026-12-06 (later): No statement lists every unmatched purchase
 - User: November typed purchases did not appear to merge, only recent ones. Cause: the No statement view (and its count) only took rows ADDED in the last 60 days (t.at), and rows saved before t.at existed have none. Now it lists every unmatched typed or phone purchase. Checked: test with a row without t.at and one added 100 days ago (fails before the fix), full suite. Not checked: the user's real rows.
+
+## 2026-12-06 (later): View file moved
+- User asked: View file at the bottom right of each import in Recent, Rename stays by the name. Checked: phone screenshots open and closed, full suite.
