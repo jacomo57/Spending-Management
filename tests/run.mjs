@@ -81,6 +81,7 @@ async function open(q = "") {
   return p;
 }
 async function test(name, fn) {
+  if (process.env.TEST && !name.includes(process.env.TEST)) return; // TEST=part of a name runs only the matching tests
   count++;
   try { await fn(); console.log("ok   " + name) }
   catch (e) { fails++; console.log("FAIL " + name + "\n     " + String(e.message || e).split("\n").slice(0, process.env.FULL ? 30 : 1).join("\n     ")) }
@@ -1352,7 +1353,9 @@ async function local() {
     eq(await p.evaluate(() => JSON.stringify(S.curs)), '["ILS","USD","EUR"]', "EUR joins the list");
     eq(await p.locator('#rows [data-f="ccy"]').first().inputValue(), "EUR", "and is chosen on that purchase");
     await p.reload(); eq(await p.evaluate(() => [...document.getElementById("buy").options].map(o => o.value).join()), "ILS,USD,EUR,__add", "kept after reload");
-    await p.locator("#rows select[data-id]").first().click(); await p.click('#pk .pkit:has-text("Split")'); eq(await p.locator("#rows .sp").count() > 0, true, "Split… from the menu splits");
+    await p.locator("#rows select[data-id]").first().click(); await p.click('#pk .pkit:has-text("Split")');
+    // The split part is drawn by a redraw queued just after the pick, so wait for it instead of counting at once (that failed ~1 run in 3).
+    eq(await p.locator("#rows .sp").first().waitFor({ timeout: 3000 }).then(() => true, () => false), true, "Split… from the menu splits");
     await p.evaluate(() => sheetOpen()); await p.click("#shdt"); eq(await p.locator("#pk .pkcal").count(), 1, "calendar in the Add sheet"); await p.keyboard.press("Escape");
     eq(await p.locator("#pk").count(), 0, "Escape closes the calendar"); eq(await p.locator("#addsheet").isVisible(), true, "and leaves the Add sheet open"); await p.keyboard.press("Escape");
     await p.locator("#rows .dtb").first().click(); eq(await p.locator("#pk .pkcal").count() + await p.locator("#pk .pkwh").count(), 2, "one button opens the calendar with the time below");

@@ -5,7 +5,7 @@ Last updated 2026-12-06. Project `C:\Claude\Spending Project`, branch `dev`, rem
 ## Where things stand
 - Live (2026-12-03): settings sync per setting (`data/prefs`, docs/backend.md); rules published the same day. Before it, a phone that was asleep or offline and saved any setting undid the month start day set on the PC.
 - ON DEV, NOT LIVE (2026-12-06): typed purchases now match statement rows like phone ones (sure / maybe), and More → Recent (docs/spec.md "Matching typed purchases and the Recent page"). Waiting for the user's look at the screenshots before release; they plan to import real statements from two cards right after (remind: Download my data first, one card at a time).
-- 76 tests pass (`npm test`, `failures: 0`). Two flaky tests: an import test once timed out; the "own menus" test ("Split… from the menu splits: expected true, got false") fails about 1 run in 3, also on the code before the screenshot work. Rerun; fixing it is open.
+- 76 tests pass (`npm test`, `failures: 0`). `TEST="part of a name" npm test` runs only matching tests. The "own menus" flake is fixed (2026-12-06: the test counted the split row before the redraw; 15 of 15 runs pass). An import test once timed out (not seen since).
 - User opens the app rarely, mostly on the phone; the PC is for development. Small, revertable commits on `dev`.
 - Hebrew interface is parked, but keep it possible (start/end, not left/right, in new CSS). "Partner owes" is dropped. Dropped 2026-11-21: "Hey Google" / Gemini triggers and anything needing a paid server function.
 - Firebase sign-up stays ON on purpose (user decided 2026-11-23).
