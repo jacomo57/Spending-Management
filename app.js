@@ -1435,7 +1435,7 @@ function workRender(){workTick();
   `<label class="row"><span class="wl">Shabbat starts, Friday</span><input type="time" data-wc="sf" value="${c.sf}"></label><label class="row"><span class="wl">Shabbat ends, Saturday</span><input type="time" data-wc="st" value="${c.st}"></label><div class="sub">Changes apply to new sessions only. Not counted: weekly limit, unpaid breaks.</div>`;
  const shown=wAll?log:log.slice(0,8);
  $("wlist").innerHTML=shown.map(y=>{const r=calc2[y.id]||{ms:0,pay:0},inInc=y.inc&&S.tx.some(t=>t.id==y.inc);
-  return `<div class="row wrow"><input type="datetime-local" data-wf="s" data-wid="${y.id}" value="${wlocal(y.s)}" aria-label="Start">${y.e?`<input type="datetime-local" data-wf="e" data-wid="${y.id}" value="${wlocal(y.e)}" aria-label="End">`:`<span class="sub">running…</span>`}<label class="sub"><input type="checkbox" data-wf="hol" data-wid="${y.id}"${y.hol?" checked":""}> Holiday</label>${y.e?`<b>${whm(r.ms)} · ${fmt(r.pay,2)}</b>${inInc?`<span class="sub">✓ in income</span>`:`<button data-winc="${y.id}">Add to income</button>`}`:""}<button class="x" data-wdel="${y.id}" aria-label="Delete">✕</button></div>`}).join("")||`<span class="msg">No sessions yet.</span>`;
+  return `<div class="row wrow"><input type="datetime-local" data-wf="s" data-wid="${y.id}" value="${wlocal(y.s)}" aria-label="Start">${y.e?`<input type="datetime-local" data-wf="e" data-wid="${y.id}" value="${wlocal(y.e)}" aria-label="End">`:`<span class="sub">running…</span>`}<label class="sub"><input type="checkbox" data-wf="hol" data-wid="${y.id}"${y.hol?" checked":""}> Holiday</label><label class="sub">Rate <input type="number" min="0" step="0.01" data-wf="rate" data-wid="${y.id}" value="${(y.c&&y.c.rate)||""}" placeholder="0" style="width:70px" aria-label="Hourly rate of this session"></label>${y.e?`<b>${whm(r.ms)} · ${fmt(r.pay,2)}</b>${inInc?`<span class="sub">✓ in income</span>`:`<button data-winc="${y.id}">Add to income</button>`}`:""}<button class="x" data-wdel="${y.id}" aria-label="Delete">✕</button></div>`}).join("")||`<span class="msg">No sessions yet.</span>`;
  $("wmore").hidden=log.length<=8;$("wmore").textContent=wAll?"Show fewer":"Show all ("+log.length+")"}
 function wToggle(){const x=wcur();if(x)x.e=Math.max(Date.now(),x.s+1);else wlog().push({id:uid(),s:Date.now(),e:null,hol:0,c:wcfg()});save();render()}
 function wAdd(){const d=new Date();d.setHours(9,0,0,0);const s=d.getTime();d.setHours(17,0,0,0);wlog().push({id:uid(),s,e:d.getTime(),hol:0,c:wcfg()});save();render()}
@@ -1452,6 +1452,7 @@ function wChange(t){wlog();
   S.work[k]=v;save();return later(render)}
  if(t.id=="whol"){const x=wcur();if(x){x.hol=t.checked?1:0;if(!x.hol)delete x.hol;save();render()}return}
  const y=wlog().find(z=>z.id==t.dataset.wid);if(!y)return;
+ if(t.dataset.wf=="rate"){const v=parseFloat(t.value);if(!(v>=0))return later(render);y.c=Object.assign({},y.c,{rate:v});save();return render()}
  if(t.dataset.wf=="hol"){if(t.checked)y.hol=1;else delete y.hol;save();return render()}
  const ms=new Date(t.value).getTime(),f=t.dataset.wf;
  if(!(ms>0)||(f=="s"&&y.e&&ms>=y.e)||(f=="e"&&ms<=y.s))return later(render);

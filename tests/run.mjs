@@ -642,6 +642,11 @@ async function local() {
     eq(await p.evaluate(() => S.tx.filter(t => t.inc && t.id.startsWith("work-")).map(t => t.amt).join()), "7992", "income row made from the 8h session added after the rate became 999");
     await p.evaluate(() => { wInc(null); wInc(null) });
     eq(await p.evaluate(() => S.tx.filter(t => t.id.startsWith("work-")).length), 2, "the 8h session is not added twice (only the short timer one is new)");
+    // a session saved with no rate can get one afterwards, from its own row
+    await p.evaluate(() => { const x = wlog().at(-1); x.c.rate = 0; delete x.inc; S.tx = S.tx.filter(t => t.id != "work-" + x.id); save(); render() });
+    const rid = await p.evaluate(() => wlog().at(-1).id), rs = `[data-wf=rate][data-wid="${rid}"]`;
+    await p.fill(rs, "100"); await p.press(rs, "Tab");
+    eq(await p.evaluate(() => { const x = wlog().at(-1); return x.c.rate + "/" + Math.round(workCalc(Date.now())[x.id].pay) }), "100/800", "rate typed on a session row is saved on it and re-prices it");
   });
   await test("Work log: week and month totals, add a whole month to income", async () => {
     const p = await open("?local=1");
