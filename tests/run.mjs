@@ -655,6 +655,13 @@ async function local() {
       wlog().push({ id: "b1", s: s2, e: o.getTime(), hol: 0, c: wcfg() }); save(); panel = "wrk"; render() });
     await text(p, "#wtot", "This week");
     await text(p, "#wtot", "This month: 8h 00m");
+    eq(await p.locator("#wmon option").count(), 2, "picker lists this month and the one with older sessions");
+    eq(await p.locator("#wlist .wrow").count(), 1, "only this month's session listed");
+    await p.selectOption("#wmon", { index: 1 });
+    eq(await p.evaluate(() => [...document.querySelectorAll("#wlist [data-wid]")].map(e => e.dataset.wid).filter((v, i, a) => a.indexOf(v) == i).join()), "b1", "the older month lists its own session");
+    await p.click("#wadd");
+    eq(await p.evaluate(() => { const x = wlog().at(-1); return x.id != "b1" && x.id != "a1" && wdate(x.s).slice(0, 7) == wM }), true, "+ Add session lands in the month being viewed");
+    await p.selectOption("#wmon", { index: 0 });
     eq(await p.locator("#wmonths [data-wmonth]").count(), 2, "one button per month");
     await p.locator("#wmonths [data-wmonth]").last().click();
     eq(await p.evaluate(() => S.tx.filter(t => t.id == "work-b1").map(t => t.amt).join()), "200", "the older month (2h at 100) was added");

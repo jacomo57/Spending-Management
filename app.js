@@ -49,7 +49,7 @@ const own=o=>{if(o&&typeof o=="object")delete o["__proto__"];return o};
 function fixMaps(){for(const k of["rules","cards","recDone","hue","alias","icon"])if(!S[k]||typeof S[k]!="object"||Object.getPrototypeOf(S[k]))S[k]=bare(S[k]);
  const b=S.budget;if(b&&typeof b=="object"&&b.cats&&Object.getPrototypeOf(b.cats))b.cats=bare(b.cats)}
 let S={tx:[],rules:{},cur:"₪"};
-let cap=100,capK="",wAll=false,HOW="exp",rpT="month",rpN=12,FOUND=[],rp=false,rpM=null,rpL=true,rpS=false,cmp=false,cmA=null,cmB=null,q="",cardF="all",CL=[],crdMsg="",cat=null,catMsg="",panel=null,focusCat=null,showAll=false,catAll=false,catTop=[],showHid=false,trpEd=null,tagV=null,tagPrev=null;
+let cap=100,capK="",wM=null,HOW="exp",rpT="month",rpN=12,FOUND=[],rp=false,rpM=null,rpL=true,rpS=false,cmp=false,cmA=null,cmB=null,q="",cardF="all",CL=[],crdMsg="",cat=null,catMsg="",panel=null,focusCat=null,showAll=false,catAll=false,catTop=[],showHid=false,trpEd=null,tagV=null,tagPrev=null;
 // Accounts + cloud sync (Firebase): see docs/backend.md. The cloud code is in cloud.js.
 // FB_REAL = the real project's firebaseConfig (public by design; firestore.rules is the protection).
 // If it is set to null the site falls back to local-only mode (localStorage, no sign-in).
@@ -1248,7 +1248,6 @@ if(t.id=="cadd"){const n=$("cname").value.trim().slice(0,200);if(!n)return $("cn
  if(t.id=="wadd"){wAdd();return}
  if(t.id=="wall"){wInc(null);return}
  if(t.dataset.wmonth){wInc(wlog().filter(y=>y.e&&wdate(y.s).slice(0,7)==t.dataset.wmonth).map(y=>y.id));return}
- if(t.id=="wmore"){wAll=!wAll;render();return}
  if(t.dataset.winc){wInc([t.dataset.winc]);return}
  if(t.dataset.wdel){wDel(t.dataset.wdel);return}
  {const cd=t.closest&&t.closest("[data-card]");if(cd){cardF=cardF==cd.dataset.card?"all":cd.dataset.card;render();return}}
@@ -1285,6 +1284,7 @@ if(t.id=="cadd"){const n=$("cname").value.trim().slice(0,200);if(!n)return $("cn
  if(t.id=="sortd"){S.sd=(S.sd||"desc")=="asc"?"desc":"asc";save();render()}});
 document.addEventListener("change",e=>{const t=e.target;
  if(t.tagName=="SELECT"&&t.value=="__add"){const o=[...t.options].find(o=>o.defaultSelected);t.value=o?o.value:homeC();return addCur(t)}
+ if(t.id=="wmon"){wM=t.value;return render()}
  if(t.dataset.wc||t.dataset.wf||t.id=="whol")return wChange(t);
  if(t.dataset.tcur!=null){const x=trips().find(y=>y.tag==t.dataset.tcur);if(x)tripCur(t.checked?x:null);else render();return}
  if(t.dataset.hshow!=null){const g=t.dataset.hshow,H=S.hide=Object.assign(bare(),S.hide);if(t.checked)delete H[g];else H[g]=1;save();render();return}
@@ -1433,12 +1433,15 @@ function workRender(){workTick();
  const num=(k,l,u,st)=>`<label class="row"><span class="wl">${l}</span><input type="number" data-wc="${k}" min="0" step="${st||1}" value="${c[k]}" style="width:90px"><span class="sub">${u}</span></label>`;
  $("wcfg").innerHTML=num("rate","Hourly rate",esc(S.cur),"0.01")+num("lim","Normal day","hours")+num("o1","Overtime, first 2 hours","%")+num("o2","Overtime after that","%")+num("r","Shabbat / holiday","%")+num("ro1","Shabbat overtime, first 2 hours","%")+num("ro2","Shabbat overtime after that","%")+
   `<label class="row"><span class="wl">Shabbat starts, Friday</span><input type="time" data-wc="sf" value="${c.sf}"></label><label class="row"><span class="wl">Shabbat ends, Saturday</span><input type="time" data-wc="st" value="${c.st}"></label><div class="sub">Changes apply to new sessions only. Not counted: weekly limit, unpaid breaks.</div>`;
- const shown=wAll?log:log.slice(0,8);
+ // Month picker: every month that has a session, plus this one; sessions are never dropped, so old months stay.
+ const cur=wdate(now).slice(0,7),ms=[...new Set([cur,...log.map(y=>wdate(y.s).slice(0,7))])].sort().reverse();if(!ms.includes(wM))wM=cur;
+ $("wmon").innerHTML=ms.map(k=>`<option value="${k}"${k==wM?" selected":""}>${esc(new Date(k+"-15").toLocaleString(undefined,{month:"long",year:"numeric"}))}</option>`).join("");
+ const shown=log.filter(y=>wdate(y.s).slice(0,7)==wM);
  $("wlist").innerHTML=shown.map(y=>{const r=calc2[y.id]||{ms:0,pay:0},inInc=y.inc&&S.tx.some(t=>t.id==y.inc);
-  return `<div class="row wrow"><input type="datetime-local" data-wf="s" data-wid="${y.id}" value="${wlocal(y.s)}" aria-label="Start">${y.e?`<input type="datetime-local" data-wf="e" data-wid="${y.id}" value="${wlocal(y.e)}" aria-label="End">`:`<span class="sub">running…</span>`}<label class="sub"><input type="checkbox" data-wf="hol" data-wid="${y.id}"${y.hol?" checked":""}> Holiday</label><label class="sub">Rate <input type="number" min="0" step="0.01" data-wf="rate" data-wid="${y.id}" value="${(y.c&&y.c.rate)||""}" placeholder="0" style="width:70px" aria-label="Hourly rate of this session"></label>${y.e?`<b>${whm(r.ms)} · ${fmt(r.pay,2)}</b>${inInc?`<span class="sub">✓ in income</span>`:`<button data-winc="${y.id}">Add to income</button>`}`:""}<button class="x" data-wdel="${y.id}" aria-label="Delete">✕</button></div>`}).join("")||`<span class="msg">No sessions yet.</span>`;
- $("wmore").hidden=log.length<=8;$("wmore").textContent=wAll?"Show fewer":"Show all ("+log.length+")"}
+  return `<div class="row wrow"><input type="datetime-local" data-wf="s" data-wid="${y.id}" value="${wlocal(y.s)}" aria-label="Start">${y.e?`<input type="datetime-local" data-wf="e" data-wid="${y.id}" value="${wlocal(y.e)}" aria-label="End">`:`<span class="sub">running…</span>`}<label class="sub"><input type="checkbox" data-wf="hol" data-wid="${y.id}"${y.hol?" checked":""}> Holiday</label><label class="sub">Rate <input type="number" min="0" step="0.01" data-wf="rate" data-wid="${y.id}" value="${(y.c&&y.c.rate)||""}" placeholder="0" style="width:70px" aria-label="Hourly rate of this session"></label>${y.e?`<b>${whm(r.ms)} · ${fmt(r.pay,2)}</b>${inInc?`<span class="sub">✓ in income</span>`:`<button data-winc="${y.id}">Add to income</button>`}`:""}<button class="x" data-wdel="${y.id}" aria-label="Delete">✕</button></div>`}).join("")||`<span class="msg">No sessions this month.</span>`;
+}
 function wToggle(){const x=wcur();if(x)x.e=Math.max(Date.now(),x.s+1);else wlog().push({id:uid(),s:Date.now(),e:null,hol:0,c:wcfg()});save();render()}
-function wAdd(){const d=new Date();d.setHours(9,0,0,0);const s=d.getTime();d.setHours(17,0,0,0);wlog().push({id:uid(),s,e:d.getTime(),hol:0,c:wcfg()});save();render()}
+function wAdd(){const d=new Date(),[y,m]=(wM||"").split("-");if(wM&&wM!=wdate(d.getTime()).slice(0,7)){d.setFullYear(+y,+m-1,1)}d.setHours(9,0,0,0);const s=d.getTime();d.setHours(17,0,0,0);wlog().push({id:uid(),s,e:d.getTime(),hol:0,c:wcfg()});save();render()}
 function wDel(id){const l=wlog(),i=l.findIndex(y=>y.id==id);if(i<0)return;const it=l[i];l.splice(i,1);pushUndo("Deleted a work session",()=>{wlog().splice(Math.min(i,wlog().length),0,it)});save();render()}
 // Income row id is "work-"+session id, so two devices adding the same session make the same row.
 function wInc(ids){const calc2=workCalc(Date.now()),made=[];
