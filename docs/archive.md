@@ -443,3 +443,16 @@ The user confirmed on 2026-11-16 that the live site signs in and saves under the
 - Then: View file at the top right of the import box, the cards and date on their own line under the name (user asked). Checked: phone screenshots open and closed, full suite.
 - Then (user drew it on a screenshot; preview approved): Rename top right, View file bottom right beside the counts; shorter Recent intro, "No statement" badge and explanation; "Show close matches" only when there are candidates. Checked: dark-mode phone screenshots, full suite.
 - Then: the import name is edited in place like a category name (the Rename button opened the plain Android dialog), View file back at the top right. Checked: dark-mode phone screenshot, rename test (fill + leave the box), full suite.
+
+## 2026-12-09: per-session hourly rate, Work month picker
+- User: two logged sessions had no rate and none could be set afterwards; then asked for a month picker on the Work page with earlier months kept; then whether the coming new year is handled.
+- Done: each session row has its own Rate box (changes only that session; income already added is not changed). A month picker replaces "8 latest / Show all"; + Add session lands in the month being viewed. Sessions are never dropped (very long histories could some day reach the 1 MB settings-document limit).
+- Checked: 82 tests, phone screenshots, live site. Year change checked with a faked date (2 January 2027): Work picker, weekly total across the new year, home month picker; no code change needed. User confirmed the rate box ("Perfect").
+- Not checked: the reports page across the new year; the user's real sessions.
+
+## 2026-12-26: no-amount notifications ignored, leftover budget
+- User (after a London trip): Google Wallet's "preparing your receipt" notifications became 0 purchases; and wanted to record what happens to a finished month's unspent budget (another month's budget, picked from a list; savings; investments; or anything else).
+- Done: inboxAdd() skips a notification (t.via "w") with no amount and no foreign amount; voice and popup items with no number are still kept. A home-currency sign ("£4" with a pound home) keeps its amount. Leftover: S.budget.left [{id, m, amt, tm | to}], budFor(month), form under the budget line, any of the 12 months after, split and remove, kept by restore and currency conversion (docs/spec.md "Money left over").
+- Decisions: carried money raises only that month's total budget, not category budgets; the amount is stored when decided, because the total budget is one number for all months; offered only from 1 unit up; overspending carries nothing.
+- Checked: 83 tests, phone screenshots with made-up data, two low-effort code reviews (two small leftover bugs fixed), live site. One full run failed 2 tests with "browser has been closed"; the rerun passed.
+- Not checked: a real Wallet notification, the user's phone and data, a second device, currency conversion with leftover entries. A reminder on the current month was offered; the user released without it.
