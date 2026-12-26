@@ -116,6 +116,29 @@ function calc(list){const o={spent:0,inc:0,back:0,by:bare(),per:bare()};
  return o}
 // Budgets: S.budget = {total, cats:{name:amount}}, per month, saved with the settings. 0 or missing = no budget.
 const bud=()=>{if(!S.budget||typeof S.budget!="object")S.budget={total:0,cats:bare()};if(!S.budget.cats)S.budget.cats=bare();return S.budget};
+// Leftover (2026-12-26): what was done with a finished month's unspent budget. S.budget.left = [{id, m: the month it was left in, amt,
+// and tm: the month whose total budget it was added to, or to: a label such as "Savings"}]. budFor(m) = a month's total with what was added.
+const lefts=()=>S.budget&&S.budget.left||[];
+const budFor=m=>{const t=S.budget&&+S.budget.total||0;return t>0?r2(lefts().reduce((a,x)=>x.tm==m?a+x.amt:a,t)):0};
+let loM=null,loMax=0;
+// The block under the budget line, for the month shown (null = not a monthly view). spent never counts hidden tags.
+function leftDraw(m,spent){const B=m?budFor(m):0,mine=B?lefts().filter(x=>x.m==m):[],undone=r2(B-spent-mine.reduce((a,x)=>a+x.amt,0)),can=B>0&&m<pk(ymd())&&undone>=1;
+ if(loM!=m||!can)loM=null;loMax=undone;$("loform").hidden=!loM;
+ $("leftbox").innerHTML=!B?"":lefts().filter(x=>x.tm==m).map(x=>`<div class="sub">Includes ${fmt(x.amt)} from ${esc(mname(x.m))}</div>`).join("")+
+  mine.map(x=>`<div class="sub lol">${fmt(x.amt)} → <bdi>${esc(x.tm?mname(x.tm)+" budget":x.to)}</bdi><button class="x" data-lodel="${esc(x.id)}" aria-label="Remove">✕</button></div>`).join("")+
+  (mine.length&&undone<=-.01?`<div class="sub lobad">${fmt(-undone)} more than what is left now</div>`:"")+
+  (can&&!loM?`<button id="lonew">Decide what to do with ${fmt(undone)}</button>`:"")}
+function loOpen(){const m=$("month").value,own=[...new Set(lefts().map(x=>x.to).filter(x=>x&&x!="Savings"&&x!="Investments"))];loM=m;
+ $("loamt").value=loMax;$("loto").innerHTML=[["@m","A month's budget"],["Savings"],["Investments"],...own.map(x=>[x]),["@x","Something else…"]].map(([v,l])=>`<option value="${esc(v)}">${esc(l||v)}</option>`).join("");
+ $("lom").innerHTML=Array.from({length:12},(_,i)=>{const[y,mo]=m.split("-").map(Number),d=new Date(y,mo+i,1),k=d.getFullYear()+"-"+p2(d.getMonth()+1);return `<option value="${k}">${esc(mname(k))}</option>`}).join("");
+ $("lotxt").value="";$("lomsg").textContent="";loShow();render()}
+function loShow(){$("lom").hidden=$("loto").value!="@m";$("lotxt").hidden=$("loto").value!="@x"}
+function loSave(){const amt=r2(parseFloat($("loamt").value)),v=$("loto").value,to=v=="@x"?$("lotxt").value.trim():v;
+ if(!(amt>0&&amt<=loMax)){$("lomsg").textContent="Enter up to "+fmt(loMax);return}
+ if(!to){$("lomsg").textContent="Write what you did with it.";return}
+ const x={id:uid(),m:loM,amt,...(v=="@m"?{tm:$("lom").value}:{to:to.slice(0,40)})},b=bud();(b.left=b.left||[]).push(x);loM=null;
+ pushUndo("Saved what's left",()=>{const c=bud();c.left=(c.left||[]).filter(y=>y.id!=x.id)});save();render()}
+function loDel(id){const b=bud(),x=lefts().find(y=>y.id==id);if(!x)return;b.left=b.left.filter(y=>y!=x);pushUndo("Removed",()=>{(bud().left=bud().left||[]).push(x)});save();render()}
 // What a row looked like when it was imported. Kept in t.src once the row is edited, so importing the same file again still skips it.
 const rid=x=>[x.date,x.desc,x.amt].join("|")+(x.inc?"|i":"");
 const rl=p=>p==100?"":p==50?"counts at half":p==0?"not counted":"counts at "+p+"%";
@@ -620,7 +643,8 @@ function clean(o){const id=x=>String(x||"").replace(/[^\w:.-]/g,"")||uid();
   if(t.fx&&typeof t.fx=="object"&&CCY[t.fx.c]&&isFinite(t.fx.a)&&isFinite(t.fx.r)&&t.fx.r>=0)t.fx=Object.assign({c:t.fx.c,a:+t.fx.a,r:+t.fx.r},t.fx.m?{m:1}:{});else delete t.fx;
   if(Array.isArray(t.split))t.split=t.split.filter(p=>p&&typeof p.amt=="number"&&isFinite(p.amt)).map(p=>({cat:String(p.cat||"Other"),amt:p.amt}));fitSplit(t)});
  if(!Array.isArray(o.recur))o.recur=[];o.recur.forEach(r=>{r.id=id(r.id);r.amt=+r.amt||0;r.day=Math.min(28,Math.max(1,parseInt(r.day)||1));r.desc=String(r.desc||"");if(r.inc)r.inc=1;else delete r.inc;if(r.st&&!r.inc)r.st=1;else delete r.st});
- if(o.budget&&typeof o.budget=="object"){const c=bare(),s=o.budget.cats;if(s&&typeof s=="object")for(const k in s)if(+s[k]>0)c[k]=+s[k];o.budget={total:Math.max(0,+o.budget.total||0),cats:c}}else delete o.budget;
+ if(o.budget&&typeof o.budget=="object"){const c=bare(),s=o.budget.cats;if(s&&typeof s=="object")for(const k in s)if(+s[k]>0)c[k]=+s[k];const mk=x=>/^\d{4}-\d{2}$/.test(x),left=(Array.isArray(o.budget.left)?o.budget.left:[]).filter(x=>x&&mk(x.m)&&+x.amt>0&&(mk(x.tm)||x.to)).map(x=>({id:id(x.id),m:x.m,amt:+x.amt,...(mk(x.tm)?{tm:x.tm}:{to:String(x.to).slice(0,40)})}));
+  o.budget={total:Math.max(0,+o.budget.total||0),cats:c,...(left.length?{left}:{})}}else delete o.budget;
  if(o.barMode!="budget")delete o.barMode;if(typeof o.bak!="string"||!/^\d{4}-\d{2}-\d{2}$/.test(o.bak))delete o.bak;
  for(const k of["home","buy"])if(!CCY[o[k]])delete o[k];
  if(Array.isArray(o.curs)){o.curs=[...new Set(o.curs.filter(c=>CCY[c]))];if(!o.curs.length)delete o.curs}else delete o.curs;
@@ -650,7 +674,7 @@ async function changeHome(nw){const old=homeC();if(nw==old)return render();
    S.tx.forEach(t=>{const sg=t.amt<0?-1:1;t.amt=r2(t.amt*r);if(t.was)t.was.amt=r2(t.was.amt*r);if(t.split)t.split.forEach(p=>p.amt=r2(p.amt*r));
     if(t.fx){if(t.fx.c==nw){t.amt=r2(sg*Math.abs(t.fx.a));delete t.fx}else if(t.fx.a)t.fx.r=t.amt/t.fx.a}fitSplit(t)});
    S.recur.forEach(x=>x.amt=r2(x.amt*r));
-   if(S.budget){S.budget.total=r2(S.budget.total*r);for(const k in S.budget.cats)S.budget.cats[k]=r2(S.budget.cats[k]*r)}
+   if(S.budget){S.budget.total=r2(S.budget.total*r);for(const k in S.budget.cats)S.budget.cats[k]=r2(S.budget.cats[k]*r);lefts().forEach(x=>x.amt=r2(x.amt*r))}
    pushUndo("Converted to "+nw,()=>{const o=JSON.parse(snap);S.tx=o.tx;S.recur=o.recur;if(o.budget)S.budget=o.budget;else delete S.budget;S.home=o.home;if(o.cur)S.cur=o.cur;S.buy=o.buy;fixMaps()})}}
  if(buyC()==old)S.buy=nw;S.home=nw;S.cur=CCY[nw];save();render()}
 // Money in the home currency: whole numbers, or up to d decimals (the work log).
@@ -785,6 +809,7 @@ function sheetSave(){const a=parseFloat(String($("shamt").value).replace(",","."
  pendingMonth=pk(d);q="";$("q").value="";if(cat&&(inc||x.cat!=cat))cat=null;
  if(MOTION())mGlow.set(id,performance.now());sheetClose();save();render();
  const b=document.querySelector(`#rows [data-del="${CSS.escape(id)}"]`);if(b)b.closest("tr").scrollIntoView({behavior:MOTION()?"smooth":"auto",block:"center"})}
+$("loform").addEventListener("submit",e=>{e.preventDefault();loSave()});$("loto").addEventListener("change",loShow);
 $("shform").addEventListener("submit",e=>{e.preventDefault();sheetSave()});
 $("shdate").addEventListener("change",()=>{if($("shdate").value!=ymd())$("shtime").value=""});
 // The on-screen keyboard shrinks the visible area (visualViewport) without moving the page's bottom edge, so the sheet would sit
@@ -857,7 +882,7 @@ function render(){$("sample").hidden=S.tx.length>0;
  const MB=S.budget&&S.budget.cats?S.budget:{total:0,cats:bare()},TT=tagV&&trips().find(x=>x.tag==tagV),TC=bare();
  if(TT&&TT.cats)for(const c in TT.cats)if(S.cats.includes(c))TC[c]=TT.cats[c];
  // In a trip's view its own budget (the whole trip, so with All months and all cards) replaces the monthly one; a plain tag has none.
- const B=tagV?{total:Object.values(TC).reduce((a,b)=>a+b,0),cats:TC}:MB,bOn=tagV?m=="all"&&cardF=="all":m.length==7&&cardF=="all",bc=bOn?B.cats:bare();
+ const B=tagV?{total:Object.values(TC).reduce((a,b)=>a+b,0),cats:TC}:{total:budFor(m),cats:MB.cats},bOn=tagV?m=="all"&&cardF=="all":m.length==7&&cardF=="all",bc=bOn?B.cats:bare();
  let bl="";
  let bh="";
  if(bOn&&B.total>0){const left=B.total-tot,u=tot/B.total;bh=`<div class="bar hbar${u>1?" over":u>=.8?" mid":""}" aria-hidden="true"><i style="width:${Math.max(0,Math.min(1,u))*100}%"></i></div><div class="l${left<0?" over":""}" id="budline">${left<0?fmt(-left)+" over the "+fmt(B.total)+" budget":fmt(left)+" left of "+fmt(B.total)}</div>`}
@@ -865,6 +890,7 @@ function render(){$("sample").hidden=S.tx.length>0;
   if(ov.length||nr.length)bl+=`<div class="l" id="budalert">${ov.length?`<span class="over">Over budget: ${ov.map(esc).join(", ")}</span>`:""}${ov.length&&nr.length?" · ":""}${nr.length?"Near the limit (80%+): "+nr.map(esc).join(", "):""}</div>`}
  if(bOn&&bLvl(tot,B.total)==1)bl+=`<div class="l" id="totalalert">Near the limit (80%+): the whole budget</div>`;
  budNote(bOn&&!tagV,m,B,by,tot);
+ leftDraw(bOn&&!tagV?m:null,calc(base.filter(t=>!hid(t))).spent);
  {const B=MB,cs=S.cats.reduce((a,c)=>a+(+B.cats[c]||0),0),el=$("budsum");el.hidden=!cs;if(cs)el.innerHTML=`Set in the categories: <b>${fmt(cs)}</b>`+(B.total>0?(B.total>=cs?` · <b>${fmt(B.total-cs)}</b> left of the ${fmt(B.total)} total`:` · <b class="over">${fmt(cs-B.total)}</b> more than the ${fmt(B.total)} total`):"")}
  if(document.activeElement!=$("btotal"))$("btotal").value=MB.total||"";if(document.activeElement!=$("mstart"))$("mstart").value=S.mstart||"";
  {const ks=Object.keys(S.rules).sort((x,y)=>x.localeCompare(y)),co=[...S.cats,"Other"];
@@ -1056,7 +1082,7 @@ function report(){
   ttl=m=="all"?"All time":m.length==4?"Year "+m:mname(m),live=rows.filter(t=>!t.skip),sp=live.filter(t=>!t.inc);
  let prev="";if(m.length==7){const[y,mo]=m.split("-").map(Number),pm=mo==1?(y-1)+"-12":y+"-"+String(mo-1).padStart(2,"0"),pr=repRows(pm);
   if(pr.length){const d=K.spent-calc(pr).spent;prev=d?`${d>0?"↑":"↓"} ${fmt(Math.abs(d))} against ${esc(mname(pm))}`:"same as "+esc(mname(pm))}}
- const B=S.budget&&S.budget.total>0&&m.length==7&&cardF=="all"?S.budget:null,bl=B?(B.total>=K.spent?fmt(B.total-K.spent)+" left of "+fmt(B.total)+" budget":fmt(K.spent-B.total)+" over the "+fmt(B.total)+" budget"):"";
+ const B=S.budget&&S.budget.total>0&&m.length==7&&cardF=="all"?{total:budFor(m),cats:S.budget.cats}:null,bl=B?(B.total>=K.spent?fmt(B.total-K.spent)+" left of "+fmt(B.total)+" budget":fmt(K.spent-B.total)+" over the "+fmt(B.total)+" budget"):"";
  const cats=Object.keys(K.by).sort((x,y)=>K.by[y]-K.by[x]||x.localeCompare(y)),cb=B&&B.cats||bare(),
   mer=Object.create(null);sp.forEach(t=>{const k=key(t.desc)||t.desc;(mer[k]=mer[k]||{n:t.desc,s:0,c:0});mer[k].s+=v(t);mer[k].c++});
  const top=Object.values(mer).filter(x=>x.s>0).sort((x,y)=>y.s-x.s).slice(0,10),big=sp.filter(t=>v(t)>0).sort((x,y)=>v(y)-v(x)).slice(0,5),inc=live.filter(t=>t.inc),
@@ -1238,6 +1264,9 @@ if(t.id=="cadd"){const n=$("cname").value.trim().slice(0,200);if(!n)return $("cn
   const was=Array.isArray(S.catPick)?S.catPick.slice():null,now=was||catTop.slice();S.catPick=now.includes(c)?now.filter(x=>x!=c):now.concat(c);
   pushUndo((S.catPick.includes(c)?"Showing “":"Hid “")+c+"” on the main screen",()=>{if(was)S.catPick=was;else delete S.catPick});save();render();return}
  if(t.id=="catreset"){const was=S.catPick;delete S.catPick;pushUndo("Back to the 4 biggest categories",()=>{S.catPick=was});save();render();return}
+ if(t.id=="lonew"){loOpen();return}
+ if(t.id=="locancel"){loM=null;render();return}
+ if(t.dataset.lodel){loDel(t.dataset.lodel);return}
  if(t.id=="bmb"){if(S.barMode=="budget")delete S.barMode;else S.barMode="budget";save();render()}
  if(t.dataset.how){HOW=t.dataset.how;render();return}
  if(t.dataset.p){panel=panel==t.dataset.p?null:t.dataset.p;trpEd=null;render();window.scrollTo(0,0);return}

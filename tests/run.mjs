@@ -1183,6 +1183,25 @@ async function local() {
     await text(p, '.bw[data-c="Groceries"] .c', "of ₪ 1,000");
     await p.reload(); eq(await p.evaluate(() => S.barMode), "budget", "kept after reload");
   });
+  await test("leftover: December's money moves to January's budget, can be split, removed and kept after reload", async () => {
+    const p = await open("?local=1");
+    await p.clock.setFixedTime(new Date(2027, 0, 5, 10, 0));
+    await p.evaluate(() => { S.budget = { total: 1000, cats: {} }; S.tx = [{ id: "d", date: "2026-12-10", desc: "x", amt: 500, card: "My card", cat: "Other" }, { id: "j", date: "2027-01-03", desc: "y", amt: 100, card: "My card", cat: "Other" }]; save(); render() });
+    await p.selectOption("#month", "2027-01"); eq(await p.locator("#lonew").count(), 0, "not for the month that is still running");
+    await p.selectOption("#month", "2026-12"); await text(p, "#lonew", "500");
+    await p.click("#lonew"); eq(await p.locator("#lom").inputValue(), "2027-01", "next month is the default");
+    await p.fill("#loamt", "600"); await p.click("#loform .pri"); await text(p, "#lomsg", "Enter up to");
+    await p.fill("#loamt", "300"); await p.click("#loform .pri"); await text(p, "#lonew", "200");
+    await p.click("#lonew"); await p.selectOption("#loto", "@x"); await p.fill("#lotxt", "New bike"); await p.click("#loform .pri");
+    await text(p, "#leftbox", "New bike"); eq(await p.locator("#lonew").count(), 0, "nothing left to decide");
+    await p.reload(); await p.selectOption("#month", "2027-01");
+    await text(p, "#budline", "left of ₪ 1,300"); await text(p, "#leftbox", "from December");
+    eq(await p.evaluate(() => [budFor("2027-02"), S.budget.total, $("btotal").value].join()), "1000,1000,1000", "only January gets it, the base stays");
+    eq(await p.evaluate(() => clean(JSON.parse(JSON.stringify(S))).budget.left.length), 2, "kept by restore");
+    await p.selectOption("#month", "2026-12"); await p.locator("[data-lodel]").first().click(); await text(p, "#lonew", "300");
+    eq(await p.evaluate(() => budFor("2027-01")), 1000, "removing it takes it back from January");
+  });
+
   await test("budget alert line: near the limit at 80%, over budget past 100%, none under 80%", async () => {
     const p = await open("?local=1");
     await p.evaluate(() => { S.tx = [{ id: "a", date: ymd(), desc: "x", amt: 500, card: "My card", cat: "Groceries" }, { id: "b", date: ymd(), desc: "y", amt: 90, card: "My card", cat: "Health" }]; S.budget = { total: 0, cats: { Groceries: 1000, Health: 100 } }; save(); render(); document.getElementById("month").value = pk(ymd()); render(); });

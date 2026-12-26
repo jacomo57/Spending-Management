@@ -21,7 +21,7 @@
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap" rel="stylesheet" crossorigin>
-<link rel="stylesheet" href="style.css?v=0e96d36f39">
+<link rel="stylesheet" href="style.css?v=de2c0a20b5">
 </head>
 <body>
 <main>
@@ -121,6 +121,7 @@
   <div class="how" data-h="bud" hidden>
    <h4>Budgets</h4><p>Set a monthly budget per category and a total. Leave a box empty for none.</p>
    <h4>On the main screen</h4><p>Pick one month and All cards. Each bar fills toward its budget: amber from 80%, red when over.</p>
+   <h4>Money left over</h4><p>Open a finished month and tap “Decide what to do with…”: add it to another month's budget, or note that it went to savings, investments or anything else. It can be split, and ✕ takes it back.</p>
    <h4>Month starts on day</h4><p>1 is the calendar month. Use your payday or card billing day.</p>
   </div>
   <div class="how" data-h="rec" hidden>
@@ -251,6 +252,14 @@
   <button class="trip wstrip" id="wstrip" hidden><span class="dot" aria-hidden="true"></span><span id="wst"></span></button>
   <div class="trip" id="trip" hidden role="status"></div>
   <div class="big" id="big"></div>
+  <div id="leftbox"></div>
+  <form id="loform" class="grid" hidden novalidate>
+    <div class="row"><label class="grid">Amount<input id="loamt" type="number" min="0" step="0.01" style="width:120px"></label><label class="grid">Goes to<select id="loto" aria-label="Goes to"></select></label></div>
+    <select id="lom" aria-label="Which month's budget"></select>
+    <input id="lotxt" dir="auto" maxlength="40" placeholder="What did you do with it?" aria-label="What did you do with it?" hidden>
+    <div class="row"><button type="button" id="locancel">Cancel</button><button class="pri">Save</button></div>
+    <span class="msg" id="lomsg" role="status"></span>
+  </form>
 </div>
 
 <section>
@@ -296,7 +305,7 @@
  </form>
 </div>
 <div class="toast top" id="upd" hidden role="status"><span>Update available</span><button id="updgo">Reload</button></div>
-<script src="app.js?v=0e96d36f39"></script>
-<script src="cloud.js?v=0e96d36f39"></script>
+<script src="app.js?v=de2c0a20b5"></script>
+<script src="cloud.js?v=de2c0a20b5"></script>
 </body>
 </html>

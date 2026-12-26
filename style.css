@@ -24,6 +24,7 @@ textarea{width:100%;min-height:90px;font-family:ui-monospace,Menlo,monospace;fon
 .sum{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:flex-end;margin-top:16px;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:18px;box-shadow:0 6px 20px var(--shadow)}
 .sum>.big{flex:1 1 100%}.big>div:first-child{flex:1 1 100%}.hbar{height:12px;margin:12px 0 6px}.hbar i{background:var(--ok)}.hbar.mid i{background:var(--warn)}.hbar.over i{background:var(--bad)}
 #budline{font-size:13px}#budline.over{color:var(--bad)}
+#leftbox,#loform{flex:1 1 100%}#leftbox:empty{display:none}#leftbox button:not(.x){margin-top:6px}.lol .x{margin-inline-start:6px}.lobad{color:var(--bad)}
 .big{display:flex;gap:28px;flex-wrap:wrap;align-items:flex-end}
 .big .n{font-size:44px;font-weight:800;letter-spacing:-.03em;line-height:1}
 
