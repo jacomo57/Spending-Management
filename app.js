@@ -292,8 +292,8 @@ function add(list,card,ccy,ib){const id=rid,have=bare(),alt=bare(),far=(a,b)=>Ma
   if(x.inc){t.inc=1;ni++}else{n++;if(x.fx)t.fx={c:x.fx.c,a:x.fx.a,r:x.amt/x.fx.a,m:1};else if(fc){t.fx={c:fc,a:x.amt,r:0};t.src=id(x);t.amt=0}trips().forEach(y=>{if(tripFits(y,t))addTag(t,y.tag)})}S.tx.push(t)});
  save();return[n,ni,nm,nq,sk]}
 // Phone inbox (cloud.js listens; docs/backend.md): an item is short texts sent by a phone automation: amt, desc, card, date, or the
-// raw title and text of a payment notification, which are read here. Nothing is dropped: an item without a readable amount
-// becomes a row with amount 0 so it can be fixed by hand. inboxAdd([[id,data]]) -> rows added; an id already saved is skipped.
+// raw title and text of a payment notification, which are read here. A notification with no readable amount is skipped; anything
+// else without one becomes a row with amount 0 so it can be fixed by hand. inboxAdd([[id,data]]) -> rows added; an id already saved is skipped.
 // Spoken text (2026-11-20): an item {say:"I just spent 39 bucks on coffee"} comes from a phone button with speech-to-text.
 // English only. A sentence with "start shift" / "end shift" anywhere in it is a work command; anything else is an expense: a number is the amount, the rest is the place.
 // Speech-to-text usually writes numbers as digits; number words ("thirty nine") are read only when the sentence has no digits.
@@ -339,9 +339,12 @@ function inboxRow(id,d){if(typeof d.say=="string"&&d.say&&!d.amt&&!d.desc){const
   a=all.match(new RegExp("(?<![A-Za-z])"+W+"\\s*"+N+"(?!\\d)")),b=!a&&all.match(new RegExp(N+"\\s*"+W+"(?![A-Za-z])")),sym=a?a[1]:b&&b[2];
   if(sym){fc=SY[sym]||sym;fa=amtOf(a?a[2]:b[1])}}
  if(fc&&fc!=homeC()&&fa){t.fx={c:fc,a:fa,r:0};t.amt=0}
+ else if(fc&&fa)t.amt=fa; // the home currency's own sign ("£4" with a pound home): keep the amount
  else if(!s("amt")&&!cur&&all)t.note=all.slice(0,500);
  return t}
-function inboxAdd(list){const ids=[];list.forEach(([id,d])=>{if(d&&(d.work||shiftOf(d)))return;const k="in-"+String(id).replace(/[^\w:.-]/g,"");if(!d||S.tx.some(t=>t.id==k))return;const t=inboxRow(k,d);tagNew(t);S.tx.push(t);ids.push(k)});if(needRates())fillRates();return ids}
+function inboxAdd(list){const ids=[];list.forEach(([id,d])=>{if(d&&(d.work||shiftOf(d)))return;const k="in-"+String(id).replace(/[^\w:.-]/g,"");if(!d||S.tx.some(t=>t.id==k))return;const t=inboxRow(k,d);
+ // A payment notification with no amount at all ("preparing your receipt") is not a purchase (user 2026-12-26). A foreign one has amt 0 and fx.
+ if(t.via=="w"&&!t.amt&&!t.fx)return;tagNew(t);S.tx.push(t);ids.push(k)});if(needRates())fillRates();return ids}
 // Work timer from the phone (2026-11-20): an item {work:"toggle", date:"yyyy-mm-dd", time:"HH:MM:SS"} (the phone clock when the button was pressed)
 // starts the timer at that moment, or stops the running one. Items are applied oldest first, so presses made while the app was closed replay in order.
 // S.work.done remembers the last items handled, so a second open device (or a retry) never toggles twice. Returns how many were applied.

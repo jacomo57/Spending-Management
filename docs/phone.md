@@ -49,7 +49,7 @@ Actions:
 Try it: start it, type `1`, `test`. Open the app: a purchase "test", ₪1, today, marked "not on a statement yet". Delete it.
 
 ### Wallet payment
-The app reads the amount (₪60.00), uses the notification title as the name, and picks the card whose name contains the word after "with" (`with max Total ••5315` → `max`) or the last 4 digits, else your default card. If the amount cannot be read, the purchase is added at 0 with the notification text in its note.
+The app reads the amount (₪60.00), uses the notification title as the name, and picks the card whose name contains the word after "with" (`with max Total ••5315` → `max`) or the last 4 digits, else your default card. A notification with no readable amount (such as "preparing your receipt") is ignored, so a real payment in an unusual format shows up only with the statement.
 - **Trigger**: Device Events, **Notification Received**, application Google Wallet only, text contains `with` (so only payments match). Allow Notification Access when asked.
 - **Action**: the send step with the body below. Insert the notification's title and text with the magic-text button (the list shows what this trigger offers).
   ```

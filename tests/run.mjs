@@ -1456,6 +1456,9 @@ async function local() {
     // Currency of phone items: a notification naming euro is saved as euro; the quick-add amount uses "Buying in"; a shekel amount stays shekels.
     eq(await p.evaluate(() => { S.buy = "EUR"; const r = [inboxRow("c1", { title: "Bar", text: "€50.00 with Visa" }), inboxRow("c2", { title: "Taxi", text: "EUR 12,5 with Visa" }), inboxRow("c3", { amt: "30", desc: "Gelato" }), inboxRow("c4", { title: "Shop", text: "₪60.00 with Visa" }), inboxRow("c5", { amt: "7", cur: "USD", desc: "x" })].map(t => t.fx ? t.fx.c + t.fx.a : "ILS" + t.amt).join(" "); S.buy = "ILS"; return r }), "EUR50 EUR12.5 EUR30 ILS60 USD7", "phone items in euro");
     eq(await p.evaluate(() => [inboxAdd([["x1", { amt: "9" }], ["x1", { amt: "9" }]]).join(), inboxAdd([["x1", { amt: "9" }]]).length].join("|")), "in-x1|0", "an item is added once");
+    // A notification with no amount ("preparing your receipt") adds nothing; a foreign one and a spoken one without a number stay.
+    eq(await p.evaluate(() => inboxAdd([["n1", { title: "Google Wallet", text: "Preparing your receipt with Max ••5315" }], ["n2", { title: "Pret", text: "£12.50 with Max ••5315" }], ["n3", { say: "coffee at the station" }]]).join()), "in-n2,in-n3", "no-amount notification skipped");
+    eq(await p.evaluate(() => S.tx.find(t => t.id == "in-n2").fx.c), "GBP", "pound notification kept");
     // The press time sent by the phone becomes the purchase's time (MacroDroid forms included); none or nonsense = no time.
     eq(await p.evaluate(() => { inboxAdd([["t1", { amt: "5", time: "{9}:{5}:{3}" }], ["t2", { amt: "5", time: "4:30 pm" }], ["t3", { amt: "5" }], ["t4", { amt: "5", time: "25:99" }]]);
       return ["t1", "t2", "t3", "t4"].map(k => S.tx.find(t => t.id == "in-" + k).time || "-").join() }), "09:05,16:30,-,-", "phone press time");
